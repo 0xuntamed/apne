@@ -1,0 +1,19 @@
+node_modules
+dist
+dev-dist
+*.local
+.DS_Store
+
+# tests
+coverage
+test-results
+playwright-report
+blob-report
+.playwright
+
+# editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+.vercel

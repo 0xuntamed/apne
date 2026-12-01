@@ -1,0 +1,16 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d07a44" />
+      <stop offset="1" stop-color="#b45f33" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <!-- two people, close together -->
+  <circle cx="196" cy="196" r="58" fill="#faf3ea" />
+  <circle cx="320" cy="210" r="48" fill="#faf3ea" opacity="0.92" />
+  <path d="M118 400c0-56 40-96 94-96s94 40 94 96z" fill="#faf3ea" />
+  <path d="M276 400c4-44 34-80 80-80 44 0 76 34 80 80z" fill="#faf3ea" opacity="0.92" />
+  <!-- small heart tying them -->
+  <path d="M256 150c-10-18-40-16-40 10 0 18 28 34 40 44 12-10 40-26 40-44 0-26-30-28-40-10z" fill="#b45f33" />
+</svg>

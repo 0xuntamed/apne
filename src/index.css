@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+
+/* Class-based dark mode: toggled by adding `.dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Warm, calm palette — the app is about people, not productivity. */
+  --color-ink: #11131a;
+  --color-paper: #faf8f5;
+
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3efe9;
+
+  --color-brand: #c2703d; /* warm terracotta */
+  --color-brand-soft: #e9a87f;
+  --color-accent: #4f7d6b; /* muted green */
+
+  --color-line: #e7e0d6;
+  --color-muted: #6c6a66;
+
+  --radius-card: 1.25rem;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+}
+
+/* Dark-mode token overrides. */
+.dark {
+  --color-paper: #0f1115;
+  --color-ink: #f2efe9;
+  --color-surface: #171a21;
+  --color-surface-muted: #1f232c;
+  --color-line: #2a2f3a;
+  --color-muted: #9a978f;
+  --color-brand: #e0905a;
+  --color-brand-soft: #8a5230;
+  --color-accent: #6fa98f;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Respect the device safe areas on phones (notch / home indicator). */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Visible keyboard focus everywhere interactive. */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Honour the OS "reduce motion" setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Family-tree connectors (classic CSS org-chart lines). */
+.famtree ul {
+  display: flex;
+  justify-content: center;
+  padding-top: 1.25rem;
+  position: relative;
+}
+.famtree > ul {
+  padding-top: 0;
+}
+.famtree li {
+  list-style: none;
+  position: relative;
+  padding: 1.25rem 0.4rem 0;
+  text-align: center;
+}
+.famtree li::before,
+.famtree li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 50%;
+  border-top: 1px solid var(--color-line);
+  width: 50%;
+  height: 1.25rem;
+}
+.famtree li::after {
+  right: auto;
+  left: 50%;
+  border-left: 1px solid var(--color-line);
+}
+.famtree li:only-child::after,
+.famtree li:only-child::before {
+  display: none;
+}
+.famtree li:only-child {
+  padding-top: 0;
+}
+.famtree li:first-child::before,
+.famtree li:last-child::after {
+  border: 0 none;
+}
+.famtree li:last-child::before {
+  border-right: 1px solid var(--color-line);
+}
+.famtree ul ul::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  border-left: 1px solid var(--color-line);
+  width: 0;
+  height: 1.25rem;
+}

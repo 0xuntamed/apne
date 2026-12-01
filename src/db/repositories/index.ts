@@ -1,0 +1,7 @@
+export * as people from './people'
+export * as relationships from './relationships'
+export * as groups from './groups'
+export * as lifeEvents from './lifeEvents'
+export * as visits from './visits'
+export * as media from './media'
+export * as reviewCards from './reviewCards'
