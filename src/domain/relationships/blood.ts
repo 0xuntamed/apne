@@ -75,6 +75,7 @@ export function bloodTerm(
   dm: number,
   dt: number,
   g?: Gender,
+  side?: Side,
 ): { phrase: string; term: string } {
   if (dm === 0 && dt === 0) return { phrase: 'yourself', term: 'self' }
 
@@ -113,7 +114,10 @@ export function bloodTerm(
   // Cousins.
   const degree = Math.min(dm, dt) - 1
   const removed = Math.abs(dm - dt)
-  return { phrase: cousinPhrase(degree, removed, dm, dt, g), term: 'cousin' }
+  return {
+    phrase: cousinPhrase(degree, removed, dm, dt, g, side),
+    term: 'cousin',
+  }
 }
 
 function cousinPhrase(
@@ -122,11 +126,20 @@ function cousinPhrase(
   dm: number,
   dt: number,
   g?: Gender,
+  side?: Side,
 ): string {
   const base = degree === 1 ? 'cousin' : `${ordinal(degree)} cousin`
   if (removed === 0) return base
   // Target is lower generation → "cousin's son/daughter/grandchild".
   if (dt > dm) return `${base}'s ${descendantTerm(removed, g)}`
-  // Target is higher generation → "parent's cousin", "grandparent's cousin".
-  return `${ancestorTerm(removed)}'s ${base}`
+  // Target is higher generation → "father's/mother's/parent's cousin", "grandparent's cousin".
+  const parentGender: Gender | undefined =
+    removed === 1
+      ? side === 'paternal'
+        ? 'male'
+        : side === 'maternal'
+          ? 'female'
+          : undefined
+      : undefined
+  return `${ancestorTerm(removed, parentGender)}'s ${base}`
 }

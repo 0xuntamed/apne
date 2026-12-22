@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apne quiet prototype</title>
+<meta name="claude:search" content="A clickable phone prototype of a quiet app for remembering the names of family before a visit. Switch between four moments: an ordinary day, the night before, in the room, and the way home. Large names on one flat colour that changes with the moment. Uses a made-up demo family.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{--g:light-dark(#ffffff,#17161a);--t:light-dark(#1b1a1d,#f1eff3);--s:light-dark(#66636b,#a5a1ab);--l:light-dark(#dedce1,#37343d);
+  margin:0;background:var(--g);color:var(--t);font:17px/1.45 "Anek Latin",system-ui,sans-serif;overflow-x:clip;transition:background-color .7s,color .7s}
+body[data-m=eve]{--g:#251d3a;--t:#f1ecfa;--s:#b8adcf;--l:#463b63}
+body[data-m=room]{--g:#0d0d0e;--t:#d2d0d5;--s:#918e96;--l:#29282b}
+body[data-m=home]{--g:light-dark(#efc9cc,#3b1f29);--t:light-dark(#2f161d,#f7e6ea);--s:light-dark(#673e49,#d3abb6);--l:light-dark(#d6a5ab,#623a48)}
+h1,h2,p,ul{margin:0;padding:0}
+h1,h2{font-weight:500;line-height:1.1;text-wrap:balance}
+ul{list-style:none}
+button{all:unset;box-sizing:border-box;cursor:pointer;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--t);outline-offset:3px;border-radius:3px}
+#wrap{display:grid;grid-template-columns:minmax(0,320px) 390px;gap:clamp(32px,7vw,110px);justify-content:center;align-items:center;min-height:100%;padding:24px}
+#side h1{font-size:40px;margin-bottom:12px}
+#side p{color:var(--s);max-width:34ch}
+#moments{margin:24px 0}
+#moments button{display:block;width:100%;padding:11px 0;border-top:1px solid var(--l);color:var(--s)}
+#moments button[aria-pressed=true]{color:var(--t);font-weight:500}
+#side .n{font-size:14px}
+#app{height:min(800px,calc(100vh - 48px));border:1px solid var(--l);border-radius:38px;overflow-y:auto;outline:none;scrollbar-width:none}
+#in{min-height:100%;display:flex;flex-direction:column;padding:30px 26px 22px}
+.q{color:var(--s)}
+.mid{margin:auto 0;padding:32px 0}
+.clue{font-size:21px;line-height:1.35;margin-bottom:16px}
+.big{font-size:60px;line-height:1.05;font-weight:500;overflow-wrap:anywhere}
+.name{font-size:28px;line-height:1.2;font-weight:500}
+button.hid{border-bottom:1.5px solid var(--s);width:5ch;color:transparent}
+.big.show,.name.show{animation:in .6s}
+@keyframes in{from{opacity:.1}}
+.foot{margin-top:auto;padding-top:24px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.lk{min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-decoration-color:var(--l);text-decoration-thickness:1.5px;text-underline-offset:5px}
+.in{text-decoration:underline;text-decoration-color:var(--s);text-underline-offset:4px;text-decoration-thickness:1px}
+.two{display:flex;gap:28px;min-height:44px;margin-top:22px}
+.top{min-height:44px;margin:-10px 0 10px}
+h1.t{font-size:32px}
+h2.h{font-size:17px;color:var(--s);margin:34px 0 4px;font-weight:400}
+li.p{padding:11px 0;border-top:1px solid var(--l)}
+.row{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:12px;min-height:44px;padding:5px 0}
+.row .q{font-size:15px;text-align:right}
+.see{border-top:1px solid var(--l)}
+.see .name{color:var(--s);font-weight:400}
+.see[aria-pressed=true] .name{color:var(--t);font-weight:500}
+.solid{display:flex;align-items:center;justify-content:center;min-height:52px;width:100%;background:var(--t);color:var(--g);border-radius:26px;font-weight:500;margin-top:26px}
+input{width:100%;font:inherit;font-size:21px;color:var(--t);background:none;border:0;border-bottom:1.5px solid var(--s);border-radius:0;padding:10px 0;min-height:48px}
+input::placeholder{color:var(--s);opacity:1}
+.prose{font-size:21px;line-height:1.45;margin-top:18px}
+.kept{margin-top:24px}
+.kept li{padding:10px 0;border-top:1px solid var(--l)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:759px){
+  #wrap{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;height:100%}
+  #side{padding:6px 16px 8px;border-bottom:1px solid var(--l)}
+  #side h1,#side .d{display:none}
+  #moments{display:flex;justify-content:space-between;gap:6px;margin:0}
+  #moments button{width:auto;border:0;font-size:14px;min-height:44px;display:flex;align-items:center;padding:0;white-space:nowrap}
+  #moments button[aria-pressed=true]{text-decoration:underline;text-underline-offset:6px}
+  #side .n{font-size:13px}
+  #app{flex:1;height:auto;border:0;border-radius:0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-m="day">
+<div id="wrap">
+  <section id="side" aria-label="Prototype controls">
+    <h1>Apne, quieter</h1>
+    <p class="d">The real app would know the moment from your visit dates. Here, you choose it.</p>
+    <div id="moments"></div>
+    <p class="n">Prototype with a demo family. Nothing you type is saved.</p>
+  </section>
+  <main id="app" tabindex="-1" aria-label="Apne"><div id="in"></div></main>
+</div>
+<script>
+{
+const MOMENTS=[['day','Ordinary day','2026-12-22'],['eve','Night before','2026-12-25'],['room','In the room','2026-12-26'],['home','Way home','2026-12-26']];
+const TRIP='2024-12-20';
+const HOMES=[
+  {id:'khala',name:'Khala’s house',city:'Islamabad'},
+  {id:'sana',name:'Sana’s home',city:'Islamabad'},
+  {id:'imran',name:'Imran’s home',city:'Karachi'},
+  {id:'bilal',name:'Bilal’s flat',city:'Lahore'}];
+const VISIT=['khala','sana'];
+// who: stands alone. near: read under the person above, inside the same home.
+const P=(id,name,g,home,born,who,near,more={})=>({id,name,g,home,born,who,near,last:TRIP,notes:[],...more});
+const START=()=>[
+  P('shaheen','Shaheen','f','khala','1976','Your mother’s sister','Your mother’s sister',{call:'Khala'}),
+  P('javed','Javed','m','khala','1974','Shaheen’s husband','Her husband',{call:'Khalu'}),
+  P('omar','Omar','m','khala','1999','Shaheen and Javed’s son','Their son'),
+  P('sana','Sana','f','sana','1995-10-12','Khala’s daughter, your cousin','Khala’s daughter',{say:'SAH-na'}),
+  P('yusuf','Yusuf','m','sana','1992','Sana’s husband','Her husband'),
+  P('alia','Alia','f','sana','2021-05-20','Sana and Yusuf’s daughter','Their daughter'),
+  P('rayan','Rayan','m','sana','2026-10-05','Sana and Yusuf’s baby boy','Their baby boy',{last:null}),
+  P('imran','Imran','m','imran','1992-01-30','Chacha’s son, your cousin','Chacha’s son'),
+  P('mariam','Mariam','f','imran','1994','Imran’s wife','His wife'),
+  P('zoya','Zoya','f','imran','2022-04-10','Imran and Mariam’s daughter','Their daughter'),
+  P('ibrahim','Ibrahim','m','imran','2024-08-01','Imran and Mariam’s son','Their son',{last:null}),
+  P('bilal','Bilal','m','bilal','1991-11-02','Your brother','Your brother',{call:'Bhai'}),
+  P('sadia','Sadia','f','bilal','1993','Bilal’s wife','His wife'),
+  P('musa','Musa','m','bilal','2023-02-14','Bilal and Sadia’s son','Their son')];
+const DAYS=['rayan','mariam','musa','yusuf','zoya'];
+const fresh=()=>({m:'day',now:MOMENTS[0][2],view:'day',back:[],people:START(),day:0,shown:{},answered:false,seen:{},step:0,text:'',offer:null,kept:[],find:'',open:null,who:null});
+let S=fresh();
+
+const $=q=>document.querySelector(q);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const by=id=>S.people.find(p=>p.id===id);
+const at=h=>S.people.filter(p=>p.home===h);
+const pro=p=>({m:['he','him','is'],f:['she','her','is'],x:['they','them','are']})[p.g];
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const W=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+const num=n=>W[n]??n;
+const day=s=>new Date(s+'T12:00:00');
+const nice=s=>day(s).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+const years=(b,on)=>{const [y,m,d]=b.split('-').map(Number),[Y,M,D]=on.split('-').map(Number);return Y-y-(m&&(M<m||(M===m&&D<d))?1:0)};
+function age(p){
+  if(!p.born)return '';
+  if(p.born.length===4)return 'about '+years(p.born,S.now);
+  const y=years(p.born,S.now),days=Math.round((day(S.now)-day(p.born))/864e5);
+  if(days<7)return 'just born';
+  if(days<120){const w=Math.floor(days/7);return num(w)+(w===1?' week':' weeks')+' old'}
+  if(y<2)return num(Math.floor(days/30.4))+' months old';
+  return String(y);
+}
+const child=p=>p.born.length>4&&years(p.born,S.now)<18;
+// Only say what helps tonight: how a child has grown, and who is new to you.
+function extra(p){
+  const [he,him,is]=pro(p),out=[];
+  if(child(p)){
+    const now=years(p.born,S.now),then=p.last&&p.last<S.now?years(p.born,p.last):null;
+    out.push(then!==null&&then!==now?`${cap(he)} ${is==='are'?'were':'was'} ${then}, now ${now}`:/^\d+$/.test(age(p))?`${cap(he)} ${is} ${age(p)}`:cap(age(p)));
+  }
+  if(p.call)out.push(`You call ${him} ${p.call}`);
+  if(!p.last)out.push(`You haven’t met ${him} yet`);
+  return out.map(s=>s+'.').join(' ');
+}
+const hidden=(p,size)=>S.shown[p.id]
+  ?`<button class="${size} show" data-a="hide" data-v="${p.id}" id="n-${p.id}">${esc(p.name)}</button>`
+  :`<button class="${size} hid" data-a="show" data-v="${p.id}" id="n-${p.id}" aria-label="Show the name"><span aria-hidden="true">&nbsp;</span></button>`;
+const lk=(a,t,v='')=>`<button class="lk" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
+const back=()=>`<div class="top">${lk('back','Back')}</div>`;
+const head=(h)=>`<h2 class="h">${esc(h.name)}</h2>`;
+
+function sentence(ph){
+  const o=S.offer;
+  return `<form id="f"><label class="sr" for="say">What’s new</label>
+    <input id="say" autocomplete="off" placeholder="${ph}" value="${esc(S.text)}"></form>`+
+  (!o?(S.text.trim()?lk('read','Add this'):''):
+   o.ask?`<p style="margin-top:20px">Who is this about?</p><p>${S.people.map(p=>`<button class="lk" style="margin-right:16px" data-a="about" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</p>`:
+   `<div style="margin-top:26px" role="status"><p class="q">Apne understood</p><p class="clue" style="margin:4px 0 0">${esc(o.line)}</p>
+    <div class="two">${lk('keep','Keep it')}${o.kind==='note'?'':lk('justnote','Only a note')}</div></div>`);
+}
+const keptList=()=>S.kept.length?`<ul class="kept">${S.kept.map(k=>`<li>${esc(k)}</li>`).join('')}</ul>`:'';
+
+const V={
+  day(){
+    const p=by(DAYS[S.day%DAYS.length]);
+    const on=S.shown[p.id];
+    return `<p class="q">${day(S.now).toLocaleDateString('en-GB',{weekday:'long'})}</p>
+    <div class="mid">${S.answered
+      ?`<p class="clue">That’s all for today.</p>`
+      :`<p class="clue">${esc(p.who)}. ${esc(extra(p))}</p>${hidden(p,'big')}
+        ${on?`<div class="two">${lk('answer','I knew it')}${lk('answer','Not quite')}</div>`:'<p class="q" style="margin-top:14px">Tap the line for the name.</p>'}`}</div>
+    <div class="foot">${lk('go','Heard some news?','news')}${lk('go','Everyone','all')}</div>`;
+  },
+  eve(){
+    const all=VISIT.flatMap(at),n=all.filter(p=>S.shown[p.id]).length;
+    return `<h1 class="t">Islamabad, tomorrow</h1><p class="q" style="margin-top:8px">You were last there two years ago.</p>
+    ${VISIT.map(h=>head(HOMES.find(x=>x.id===h))+`<ul>${at(h).map(p=>`<li class="p">${hidden(p,'name')}<p class="q">${esc(p.near)}. ${esc(extra(p))}</p></li>`).join('')}</ul>`).join('')}
+    <div class="foot">${n===all.length?`<span class="lk" style="text-decoration:none">That’s all ${num(all.length)}.</span>${lk('cover','Cover them again')}`:`<span class="q">Try each name, then tap the line.</span>`}</div>`;
+  },
+  room(){
+    return VISIT.map((h,i)=>`<h2 class="h" ${i?'':'style="margin-top:0"'}>${esc(HOMES.find(x=>x.id===h).name)}</h2><ul>${at(h).map(p=>
+      `<li><button class="row" data-a="peek" data-v="${p.id}" id="r-${p.id}" aria-expanded="${S.open===p.id}"><span class="name">${esc(p.call||p.name)}</span>
+       <span class="q">${S.open===p.id?esc(p.call?p.name:p.near):''}</span></button></li>`).join('')}</ul>`).join('');
+  },
+  home(){
+    const all=VISIT.flatMap(at),seen=all.filter(p=>S.seen[p.id]);
+    if(S.step===0)return `<h1 class="t">Who did you see?</h1>
+      ${VISIT.map(h=>head(HOMES.find(x=>x.id===h))+at(h).map(p=>`<button class="row see" data-a="see" data-v="${p.id}" id="s-${p.id}" aria-pressed="${!!S.seen[p.id]}"><span class="name">${esc(p.name)}</span><span class="q">${S.seen[p.id]?'Seen':''}</span></button>`).join('')).join('')}
+      ${seen.length?`<button class="solid" data-a="step">${seen.length===all.length?'Everyone':'Just '+num(seen.length)}</button>`:`<button class="solid" data-a="seeall">I saw everyone</button>`}`;
+    if(S.step===1)return `<h1 class="t">Anything new?</h1><p class="q" style="margin:8px 0 22px">Say it the way you’d tell someone.</p>
+      ${sentence('Omar moved to Berlin')}${keptList()}
+      <div class="foot">${lk('unstep','Back')}${lk('finish',S.kept.length?'That’s everything':'Nothing new')}</div>`;
+    const missed=all.filter(p=>!S.seen[p.id]&&!p.last);
+    return `<div class="mid"><p class="clue">${seen.length===all.length?'You saw everyone.':`You saw ${esc(list(seen.map(p=>p.name)))}.`}${missed.length?` You still haven’t met ${esc(list(missed.map(p=>p.name)))}.`:''}</p>
+      <p class="clue" style="margin:0">Next time, Apne will tell you what’s changed since today.</p></div>
+      <div class="foot">${lk('go','Everyone','all')}${lk('close','Close')}</div>`;
+  },
+  news(){
+    return back()+`<h1 class="t">What’s the news?</h1><p class="q" style="margin:8px 0 22px">One sentence is enough.</p>${sentence('Sadia had a girl, Inaya')}${keptList()}`;
+  },
+  all(){
+    const f=S.find.trim().toLowerCase(),hit=p=>!f||[p.name,p.who,p.call||'',HOMES.find(h=>h.id===p.home).city].join(' ').toLowerCase().includes(f);
+    const out=HOMES.map(h=>[h,at(h.id).filter(hit)]).filter(x=>x[1].length);
+    return back()+`<h1 class="t">Everyone</h1><label class="sr" for="find">Find someone</label>
+    <input id="find" autocomplete="off" placeholder="Name, relation or city" style="margin-top:14px" value="${esc(S.find)}">
+    ${out.map(([h,ps])=>head(h)+ps.map(p=>`<button class="row see" aria-label="${esc(p.name)}, ${esc(p.near)}" data-a="person" data-v="${p.id}"><span class="name" style="color:var(--t)">${esc(p.name)}</span><span class="q">${esc(p.near)}</span></button>`).join('')).join('')||'<p class="q" style="margin-top:24px">No one matches that.</p>'}`;
+  },
+  person(){
+    const p=by(S.who),[he,him,is]=pro(p),h=HOMES.find(x=>x.id===p.home),x=p.g==='x';
+    const withs=p.city?[]:at(p.home).filter(o=>o.id!==p.id&&!o.city).map(o=>`<button class="in" data-a="person" data-v="${o.id}">${esc(o.name)}</button>`);
+    return back()+`<h1 class="big">${esc(p.name)}</h1>${p.say?`<p class="q" style="margin-top:4px">Say ${p.say}</p>`:''}
+    <p class="prose">${esc(p.who)}${p.call?`. You call ${him} ${esc(p.call)}`:''}.${!p.born?'':age(p)==='just born'?' Just born.':` ${cap(he)} ${is} ${age(p)}.`}</p>
+    <p class="prose">${cap(he)} live${x?'':'s'} in ${esc(p.city||h.city)}${withs.length?' with '+list(withs):''}.</p>
+    <p class="prose">${p.last?`You last saw ${him} on ${nice(p.last)}.`:`You haven’t met ${him} yet.`}</p>
+    ${p.notes.length?`<ul class="kept">${p.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+    <div class="foot">${lk('go','Add some news','news')}</div>`;
+  }
+};
+
+// Plain rules, no AI and no network: this part could run on the phone as it is.
+function read(text){
+  const t=text.trim().replace(/[.!]+$/,'');
+  const name=w=>S.people.find(p=>[p.name,p.call].some(n=>n&&n.toLowerCase()===w.toLowerCase()));
+  const about=t.split(/[^\p{L}]+/u).map(name).find(Boolean);
+  let m;
+  if(m=t.match(/^(\p{L}+)(?: and \p{L}+)? (?:has |have |just )*had (?:a |an |another )?(?:baby )?(boy|girl|son|daughter)[,:]?\s+(?:named |called )?(\p{L}+)$/iu)){
+    const p=name(m[1]);
+    if(p&&!name(m[3])){
+      const g=/boy|son/i.test(m[2])?'m':'f',n=cap(m[3]),rel=`${p.name}’s ${g==='m'?'son':'daughter'}`;
+      return {kind:'baby',p:p.id,name:n,g,rel,text:t,line:`${n} is ${rel}, just born.`};
+    }
+  }
+  if(m=t.match(/^(\p{L}+) (?:has |just |got )*(?:married|is married)(?: to)? (\p{L}+)$/iu)){
+    const p=name(m[1]);
+    if(p&&!name(m[2])){const n=cap(m[2]);return {kind:'wed',p:p.id,name:n,g:'x',rel:`Married to ${p.name}`,text:t,line:`${n} is married to ${p.name}.`}}
+  }
+  if(m=t.match(/^(\p{L}+) (?:has |just )*moved to (.+)$/iu)){
+    const p=name(m[1]);
+    if(p){const c=m[2].split(' ').map(cap).join(' ');return {kind:'move',p:p.id,city:c,text:t,line:`${p.name} lives in ${c} now.`}}
+  }
+  return about?{kind:'note',p:about.id,text:t,line:`A note about ${about.name}: “${t}”`}:{ask:true,text:t};
+}
+function keep(o){
+  const p=by(o.p);
+  if(o.kind==='baby'||o.kind==='wed'){
+    let id=o.name.toLowerCase();while(by(id))id+='x';
+    S.people.push(P(id,o.name,o.g,p.home,o.kind==='baby'?S.now:'',o.rel,o.rel,{last:null}));
+    if(p.city)by(id).city=p.city;
+    // A newborn comes with a parent you just saw. A new husband or wife may not have been there, so don't assume.
+    if(S.view==='home'&&o.kind==='baby'&&S.seen[p.id]){S.seen[id]=true;by(id).last=S.now}
+  }
+  if(o.kind==='move')p.city=o.city;
+  p.notes.unshift(cap(o.text)+'.');
+  S.kept.unshift(o.kind==='note'?cap(o.text)+'.':o.line);
+  S.offer=null;S.text='';
+}
+const go=(v,keepBack=true)=>{if(keepBack)S.back.push([S.view,S.who]);S.view=v;S.text='';S.offer=null;S.kept=v==='news'?[]:S.kept};
+function moment(id){
+  const m=MOMENTS.find(x=>x[0]===id);
+  if(id==='day'&&S.answered)S.day++;
+  Object.assign(S,{m:id,now:m[2],view:id,back:[],text:'',offer:null,open:null,shown:{},answered:false});
+  if(id==='home')Object.assign(S,{step:0,seen:{},kept:[]});
+}
+const A={
+  moment, show:v=>S.shown[v]=true, hide:v=>delete S.shown[v], cover:()=>S.shown={}, answer:()=>S.answered=true,
+  go:v=>go(v), person:v=>{go('person');S.who=v}, back:()=>{const b=S.back.pop()||[S.m,null];go(b[0],false);S.who=b[1]},
+  peek:v=>S.open=S.open===v?null:v,
+  see:v=>S.seen[v]=!S.seen[v], seeall:()=>{VISIT.flatMap(at).forEach(p=>S.seen[p.id]=true);S.step=1}, step:()=>S.step=1, unstep:()=>S.step=0,
+  finish:()=>{S.people.forEach(p=>{if(S.seen[p.id])p.last=S.now});S.step=2},
+  close:()=>{moment('day')},
+  read:()=>S.offer=read(S.text), about:v=>S.offer={kind:'note',p:v,text:S.offer.text,line:`A note about ${by(v).name}: “${S.offer.text}”`},
+  keep:()=>keep(S.offer), justnote:()=>keep({...S.offer,kind:'note'})
+};
+let was='';
+function draw(focus){
+  document.body.dataset.m=S.view==='all'||S.view==='person'||S.view==='news'?'day':S.m;
+  $('#moments').innerHTML=MOMENTS.map(m=>`<button data-a="moment" data-v="${m[0]}" id="m-${m[0]}" aria-pressed="${S.m===m[0]}">${m[1]}</button>`).join('');
+  $('#in').innerHTML=V[S.view]();
+  const key=S.view+S.step+S.who;
+  if(key!==was){$('#app').scrollTop=0;was=key}
+  const el=focus&&document.getElementById(focus);
+  if(el){el.focus({preventScroll:true});if(el.id==='find'||el.id==='say')el.setSelectionRange(el.value.length,el.value.length)}
+  else if(focus!==undefined)$('#app').focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const typing=['read','keep','justnote','about'].includes(b.dataset.a);
+  A[b.dataset.a](b.dataset.v);
+  draw(typing&&!S.offer?'say':b.id);
+});
+document.addEventListener('submit',e=>{e.preventDefault();if(S.text.trim()){S.offer=read(S.text);draw('say')}});
+document.addEventListener('input',e=>{
+  if(e.target.id==='find'){S.find=e.target.value;draw('find')}
+  if(e.target.id==='say'&&!e.isComposing){const had=!!S.text.trim(),o=S.offer;S.text=e.target.value;S.offer=null;if(o||had!==!!S.text.trim())draw('say')}
+});
+const start=d=>{if(d&&d.people)S={...fresh(),...d};draw()};
+window.claude?.hot?.snapshot(()=>S);
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

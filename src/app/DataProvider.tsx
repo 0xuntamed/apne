@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import Fuse from 'fuse.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db'
@@ -6,27 +6,9 @@ import {
   buildRelGraph,
   describeRelation,
   type RelationResult,
-  type RelGraph,
 } from '@/domain/relationships'
-import type { Circle, Household, Person, Relationship } from '@/models'
-
-interface DataValue {
-  loading: boolean
-  meId?: string
-  me?: Person
-  people: Person[]
-  peopleById: Map<string, Person>
-  relationships: Relationship[]
-  households: Household[]
-  circles: Circle[]
-  graph?: RelGraph
-  relationOf: (id: string) => RelationResult | undefined
-  search: (query: string) => Person[]
-  householdsOf: (personId: string) => Household[]
-  circlesOf: (personId: string) => Circle[]
-}
-
-const DataContext = createContext<DataValue | null>(null)
+import type { Person } from '@/models'
+import { DataContext, type DataValue } from './dataContext'
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const people = useLiveQuery(() => db.people.toArray(), [])
@@ -37,8 +19,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DataValue>(() => {
     const ppl = people ?? []
     const rels = relationships ?? []
-    const hh = households ?? []
-    const cc = circles ?? []
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+    const hh = [...(households ?? [])].sort(byName)
+    const cc = [...(circles ?? [])].sort(byName)
     const loading =
       people === undefined ||
       relationships === undefined ||
@@ -118,10 +101,4 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [people, relationships, households, circles])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
-}
-
-export function useData(): DataValue {
-  const ctx = useContext(DataContext)
-  if (!ctx) throw new Error('useData must be used within <DataProvider>')
-  return ctx
 }

@@ -1,6 +1,12 @@
 import { bloodTerm, classifyBlood, sideFromParent } from './blood'
 import { RelGraph } from './graph'
-import { capitalize, inLawTerm, partnerTerm, siblingTerm } from './kinship'
+import {
+  capitalize,
+  inLawTerm,
+  nieceNephewTerm,
+  partnerTerm,
+  siblingTerm,
+} from './kinship'
 import { chainFromPath, shortestPath } from './path'
 import type {
   HopKind,
@@ -74,7 +80,12 @@ export function describeRelation(
   // --- Blood ---------------------------------------------------------------
   const blood = classifyBlood(graph, meId, targetId)
   if (pureBlood && blood) {
-    let { phrase, term } = bloodTerm(blood.dm, blood.dt, targetGender)
+    let { phrase, term } = bloodTerm(
+      blood.dm,
+      blood.dt,
+      targetGender,
+      blood.side,
+    )
     let side: Side = blood.side
 
     if (term === 'sibling') {
@@ -102,6 +113,24 @@ export function describeRelation(
       label: capitalize(`your ${siblingTerm(targetGender)}`),
       chain,
       term: 'sibling',
+      side: 'unknown',
+      isBlood: true,
+      path,
+    }
+  }
+
+  // Explicit sibling edge followed by descendant hops (no shared parent recorded).
+  if (
+    pureBlood &&
+    path.length >= 2 &&
+    path[0].via === 'sibling' &&
+    path.slice(1).every((h) => h.via === 'child')
+  ) {
+    const dt = path.length
+    return {
+      label: capitalize(`your ${nieceNephewTerm(dt, targetGender)}`),
+      chain,
+      term: dt === 2 ? 'niece-nephew' : 'grand-niece-nephew',
       side: 'unknown',
       isBlood: true,
       path,

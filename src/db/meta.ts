@@ -5,7 +5,8 @@ export const META = {
   meId: 'meId',
   seededAt: 'seededAt',
   theme: 'theme', // 'light' | 'dark' | 'system'
-  onboarded: 'onboarded',
+  dailyOff: 'dailyOff', // true: no person on ordinary days, only visits
+  notNow: 'notNow', // the day you put off saying who you saw
 } as const
 
 export async function getMeta<T>(

@@ -1,4 +1,5 @@
 import { db, type ApneDB } from '../db'
+import { stripIdFromVisits } from './shared'
 import {
   circleSchema,
   householdSchema,
@@ -32,11 +33,40 @@ export async function updateHousehold(
   return merged
 }
 
-export function deleteHousehold(
+export async function deleteHousehold(
   id: string,
   database: ApneDB = db,
 ): Promise<void> {
-  return database.households.delete(id)
+  await database.transaction(
+    'rw',
+    [database.households, database.visits],
+    async () => {
+      await database.households.delete(id)
+      await stripIdFromVisits(database, 'householdIds', id)
+    },
+  )
+}
+
+/** Move someone from one home to another. Either side may be empty. */
+export async function moveHome(
+  personId: string,
+  fromId: string | undefined,
+  toId: string | undefined,
+  database: ApneDB = db,
+): Promise<void> {
+  if (fromId === toId) return
+  await database.transaction('rw', database.households, async () => {
+    const from = fromId && (await database.households.get(fromId))
+    if (from) {
+      await database.households.update(from.id, {
+        memberIds: from.memberIds.filter((m) => m !== personId),
+      })
+    }
+    const to = toId && (await database.households.get(toId))
+    if (to && !to.memberIds.includes(personId)) {
+      await database.households.update(to.id, { memberIds: [...to.memberIds, personId] })
+    }
+  })
 }
 
 export function listHouseholds(database: ApneDB = db): Promise<Household[]> {

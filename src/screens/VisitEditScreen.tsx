@@ -1,148 +1,117 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useData } from '@/app/DataProvider'
+import { useData } from '@/app/dataContext'
+import { useSubmit } from '@/app/useSubmit'
+import { useVisit } from '@/app/useVisit'
 import { PersonMultiSelect } from '@/components/PersonPicker'
-import { TopBar } from '@/components/TopBar'
-import { Button, Field, TextInput } from '@/components/ui'
+import { Field, FormPage, Quiet, TextInput } from '@/components/ui'
 import { repo } from '@/db'
 
 export function VisitEditScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { households } = useData()
-  const existing = useLiveQuery(
-    () => (id ? repo.visits.getVisit(id) : Promise.resolve(undefined)),
-    [id],
-  )
+  const { households, loading } = useData()
+  const row = useVisit(id ?? '')
+  const existing = id ? row : null
 
-  const [title, setTitle] = useState('')
-  const [date, setDate] = useState('')
   const [place, setPlace] = useState('')
+  const [date, setDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [householdIds, setHouseholdIds] = useState<string[]>([])
   const [personIds, setPersonIds] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const loaded = useRef(false)
+  const { busy, error, run } = useSubmit()
+  const loadedId = useRef<string | null>(null)
 
   useEffect(() => {
-    if (existing && !loaded.current) {
-      loaded.current = true
-      setTitle(existing.title)
-      setDate(existing.date)
-      setPlace(existing.place ?? '')
-      setHouseholdIds(existing.householdIds)
-      setPersonIds(existing.personIds)
-    }
+    if (!existing || loadedId.current === existing.id) return
+    loadedId.current = existing.id
+    setPlace(existing.place ?? existing.title)
+    setDate(existing.date)
+    setEndDate(existing.endDate ?? '')
+    setHouseholdIds(existing.householdIds)
+    setPersonIds(existing.personIds)
   }, [existing])
 
-  const toggleHousehold = (hid: string) =>
-    setHouseholdIds((cur) =>
-      cur.includes(hid) ? cur.filter((x) => x !== hid) : [...cur, hid],
-    )
-
-  const save = async () => {
-    if (!title.trim() || !date) return
-    setBusy(true)
-    try {
+  const save = () =>
+    void run(async () => {
+      if (!date) throw new Error('Choose the day you’re going.')
+      if (endDate && endDate < date) throw new Error('The last day is before the first.')
+      if (!householdIds.length && !personIds.length)
+        throw new Error('Choose a home, or someone you’ll see.')
+      const firstHome = households.find((h) => h.id === householdIds[0])
       const payload = {
-        title: title.trim(),
-        date,
+        title: place.trim() || firstHome?.name || 'Visit',
         place: place.trim() || undefined,
+        date,
+        endDate: endDate && endDate !== date ? endDate : undefined,
         householdIds,
         personIds,
       }
-      const saved =
-        id && existing
-          ? await repo.visits.updateVisit(id, payload)
-          : await repo.visits.createVisit(payload)
+      // Moving a finished visit to a later day means it's ahead of you again.
+      const reopen = existing?.closedAt && date > existing.date ? { closedAt: undefined, seenIds: undefined } : {}
+      const saved = existing
+        ? await repo.visits.updateVisit(existing.id, { ...payload, ...reopen })
+        : await repo.visits.createVisit(payload)
       navigate(`/visit/${saved.id}`, { replace: true })
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
-  const remove = async () => {
-    if (!id || !confirm('Delete this visit?')) return
-    await repo.visits.deleteVisit(id)
-    navigate('/visits')
+  const remove = () => {
+    if (!existing || !confirm('Delete this visit? The people stay.')) return
+    void run(async () => {
+      await repo.visits.deleteVisit(existing.id)
+      navigate('/visits', { replace: true })
+    })
   }
 
   return (
-    <div className="mx-auto min-h-full w-full max-w-md px-4 pb-12">
-      <TopBar
-        back
-        title={id ? 'Edit visit' : 'Plan a visit'}
-        right={
-          <Button
-            onClick={save}
-            disabled={busy || !title.trim() || !date}
-            className="!px-4 !py-1.5"
-          >
-            Save
-          </Button>
-        }
-      />
-
-      <div className="space-y-4">
-        <Field label="Title">
-          <TextInput
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Family trip to Lahore"
-            autoFocus
-          />
+    <FormPage
+      title={id ? 'Change the visit' : 'Where are you going?'}
+      onSave={save}
+      busy={busy}
+      loading={loading || (Boolean(id) && existing === undefined)}
+      notFound={Boolean(id) && existing === null}
+      error={error}
+      foot={existing && <Quiet onClick={remove}>Delete this visit</Quiet>}
+    >
+      <Field label="Place">
+        <TextInput value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Lahore" />
+      </Field>
+      <div className="grid grid-cols-2 gap-5">
+        <Field label="Day">
+          <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
-            <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="Place">
-            <TextInput
-              value={place}
-              onChange={(e) => setPlace(e.target.value)}
-              placeholder="Lahore"
-            />
-          </Field>
-        </div>
-
-        <Field label={`Households (${householdIds.length})`}>
-          {households.length === 0 ? (
-            <p className="text-sm text-muted">No households yet.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {households.map((h) => {
-                const on = householdIds.includes(h.id)
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => toggleHousehold(h.id)}
-                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
-                      on
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-line text-muted'
-                    }`}
-                  >
-                    {on && <Check size={14} />}
-                    {h.name}
-                  </button>
-                )
-              })}
-            </div>
-          )}
+        <Field label="Last day, if longer">
+          <TextInput type="date" min={date} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </Field>
-
-        <Field label={`Extra people (${personIds.length})`} hint="Anyone not in a chosen household">
-          <PersonMultiSelect selectedIds={personIds} onChange={setPersonIds} />
-        </Field>
-
-        {id && (
-          <Button variant="danger" className="w-full" onClick={remove}>
-            <Trash2 size={16} /> Delete visit
-          </Button>
-        )}
       </div>
-    </div>
+      {households.length > 0 && (
+        <fieldset>
+          <legend className="text-[15px] text-soft">Whose home?</legend>
+          {households.map((h) => {
+            const on = householdIds.includes(h.id)
+            return (
+              <button
+                key={h.id}
+                type="button"
+                className="row"
+                aria-pressed={on}
+                onClick={() =>
+                  setHouseholdIds(on ? householdIds.filter((x) => x !== h.id) : [...householdIds, h.id])
+                }
+              >
+                <span className={on ? 'font-medium' : ''}>{h.name}</span>
+                <span className="text-[15px] text-soft">{on ? 'Going' : h.city}</span>
+              </button>
+            )
+          })}
+        </fieldset>
+      )}
+      <fieldset>
+        <legend className="text-[15px] text-soft">
+          {households.length ? 'Anyone else you’ll see?' : 'Who will you see?'}
+        </legend>
+        <PersonMultiSelect selectedIds={personIds} onChange={setPersonIds} />
+      </fieldset>
+    </FormPage>
   )
 }

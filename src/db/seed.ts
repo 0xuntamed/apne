@@ -1,5 +1,6 @@
 import { db, clearDatabase, type ApneDB } from './db'
 import { META } from './meta'
+import { addDays } from '@/lib/date'
 import { canonicalize } from './repositories/relationships'
 import {
   newId,
@@ -9,6 +10,8 @@ import {
   householdSchema,
   circleSchema,
   lifeEventSchema,
+  today,
+  visitSchema,
   type Birth,
   type Gender,
   type Person,
@@ -703,9 +706,24 @@ export async function seedDemoData(database: ApneDB = db): Promise<void> {
     }),
   )
 
+  // A visit a few days off, so the evening before, the visit and the way home
+  // all come round while someone is looking at the demo.
+  const homeId = (name: string) => households.filter((h) => h.name === name).map((h) => h.id)
+  const visit = visitSchema.parse({
+    id: newId(),
+    title: 'Islamabad',
+    place: 'Islamabad',
+    date: addDays(today(), 3),
+    householdIds: [...homeId("Khala's house"), ...homeId("Sana's family")],
+    personIds: [],
+    createdAt: now(),
+    updatedAt: now(),
+  })
+
   await database.transaction(
     'rw',
     [
+      database.visits,
       database.people,
       database.relationships,
       database.households,
@@ -719,16 +737,10 @@ export async function seedDemoData(database: ApneDB = db): Promise<void> {
       await database.households.bulkAdd(households)
       await database.circles.bulkAdd(circles)
       await database.lifeEvents.bulkAdd(events)
+      await database.visits.add(visit)
       await database.meta.put({ key: META.meId, value: id('me') })
       await database.meta.put({ key: META.seededAt, value: now() })
     },
   )
 }
 
-/** Seed only if the database is empty. Returns true if it seeded. */
-export async function ensureSeeded(database: ApneDB = db): Promise<boolean> {
-  const count = await database.people.count()
-  if (count > 0) return false
-  await seedDemoData(database)
-  return true
-}

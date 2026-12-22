@@ -11,6 +11,9 @@ export const cardKindSchema = z.enum([
   'name-to-relation', // name  -> "how are they related to you?"
   'partner-of', // "Who is <name>'s partner/wife/husband?"
   'children-of', // "Name <name>'s children"
+  // The only kind the app creates now: who they are -> their name. The kinds
+  // above stay valid so older data and backups still load.
+  'clue-to-name',
 ])
 export type CardKind = z.infer<typeof cardKindSchema>
 
