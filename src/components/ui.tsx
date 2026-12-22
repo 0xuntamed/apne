@@ -5,106 +5,111 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react'
+import { Link, type LinkProps } from 'react-router-dom'
+import type { Part } from '@/domain/wording'
+import { Page } from './Page'
 
-export function Chip({
-  children,
-  tone = 'neutral',
-  className = '',
-}: {
-  children: ReactNode
-  tone?: 'neutral' | 'brand' | 'accent'
-  className?: string
-}) {
-  const tones = {
-    neutral: 'bg-surface-muted text-muted',
-    brand: 'bg-brand/15 text-brand',
-    accent: 'bg-accent/15 text-accent',
-  }
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[tone]} ${className}`}
-    >
-      {children}
-    </span>
-  )
+/** The one main action on a screen. */
+export function Solid({ className = '', type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type={type} className={`solid ${className}`} {...rest} />
 }
 
-export function Button({
-  variant = 'primary',
-  className = '',
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'ghost' | 'danger' | 'soft'
-}) {
-  const variants = {
-    primary: 'bg-brand text-white hover:opacity-90',
-    soft: 'bg-surface-muted text-ink hover:bg-line',
-    ghost: 'text-muted hover:bg-surface-muted',
-    danger: 'bg-red-500/10 text-red-500 hover:bg-red-500/20',
-  }
-  return (
-    <button
-      className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${variants[variant]} ${className}`}
-      {...rest}
-    />
-  )
+/** Everything else you can press. */
+export function Quiet({ className = '', type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type={type} className={`quiet ${className}`} {...rest} />
 }
 
-export function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string
-  hint?: string
-  children: ReactNode
-}) {
+export function QuietLink({ className = '', ...rest }: LinkProps) {
+  return <Link className={`quiet ${className}`} {...rest} />
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-muted">{label}</span>
+      <span className="block text-[15px] text-soft">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-muted/70">{hint}</span>}
+      {hint && <span className="mt-1 block text-[15px] text-soft">{hint}</span>}
     </label>
   )
 }
 
-const inputBase =
-  'w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted/50 focus:border-brand'
+export const TextInput = (props: InputHTMLAttributes<HTMLInputElement>) => (
+  <input autoComplete="off" className="field" {...props} />
+)
+export const TextArea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <textarea className="field min-h-20 resize-y" {...props} />
+)
+export const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => (
+  <select className="field" {...props} />
+)
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={inputBase} {...props} />
+export function SubHeading({ children }: { children: ReactNode }) {
+  return <h2 className="mb-1 mt-9 text-[17px] font-normal text-soft">{children}</h2>
 }
 
-export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`${inputBase} min-h-20 resize-y`} {...props} />
-}
-
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={inputBase} {...props} />
-}
-
-export function EmptyState({
-  icon,
-  title,
-  children,
-}: {
-  icon?: ReactNode
-  title: string
-  children?: ReactNode
-}) {
+export function Problem({ children }: { children?: ReactNode }) {
+  if (!children) return null
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-      {icon && <div className="mb-1 text-brand/60">{icon}</div>}
-      <p className="font-medium">{title}</p>
-      {children && <p className="max-w-xs text-sm text-muted">{children}</p>}
-    </div>
+    <p role="alert" className="mt-4 text-danger">
+      {children}
+    </p>
   )
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
+/** A sentence whose people you can tap. */
+export function Sentence({ parts }: { parts: Part[] }) {
   return (
-    <h2 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">
-      {children}
-    </h2>
+    <>
+      {parts.map((p, i) =>
+        typeof p === 'string' ? (
+          p
+        ) : (
+          <Link key={i} to={`/p/${p.id}`} className="inline-name">
+            {p.name}
+          </Link>
+        ),
+      )}
+    </>
+  )
+}
+
+/** Shared shell for the forms. */
+export function FormPage({
+  title,
+  onSave,
+  busy,
+  loading,
+  notFound,
+  error,
+  foot,
+  children,
+}: {
+  title: string
+  onSave: () => void
+  busy?: boolean
+  loading?: boolean
+  notFound?: boolean
+  error?: string
+  foot?: ReactNode
+  children: ReactNode
+}) {
+  if (loading) return <Page back />
+  if (notFound) return <Page back title="That’s no longer here." />
+  return (
+    <Page back title={title} foot={foot}>
+      <form
+        className="mt-6 space-y-6"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSave()
+        }}
+      >
+        {children}
+        <Problem>{error}</Problem>
+        <Solid type="submit" disabled={busy}>
+          Save
+        </Solid>
+      </form>
+    </Page>
   )
 }

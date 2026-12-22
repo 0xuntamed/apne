@@ -1,105 +1,80 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useData } from '@/app/DataProvider'
+import { useData } from '@/app/dataContext'
+import { useSubmit } from '@/app/useSubmit'
 import { PersonMultiSelect } from '@/components/PersonPicker'
-import { TopBar } from '@/components/TopBar'
-import { Button, Field, TextArea, TextInput } from '@/components/ui'
+import { Field, FormPage, Quiet, TextInput } from '@/components/ui'
 import { repo } from '@/db'
 
 export function GroupEditScreen({ kind }: { kind: 'household' | 'circle' }) {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { households, circles } = useData()
+  const { households, circles, loading } = useData()
+  const isHome = kind === 'household'
+  const existing = id ? (isHome ? households : circles).find((g) => g.id === id) : undefined
 
-  const existing =
-    kind === 'household'
-      ? households.find((h) => h.id === id)
-      : circles.find((c) => c.id === id)
+  const [name, setName] = useState('')
+  const [city, setCity] = useState('')
+  const [memberIds, setMemberIds] = useState<string[]>([])
+  const { busy, error, run } = useSubmit()
+  const loadedId = useRef<string | null>(null)
 
-  const [name, setName] = useState(existing?.name ?? '')
-  const [city, setCity] = useState(
-    existing && 'city' in existing ? (existing.city ?? '') : '',
-  )
-  const [area, setArea] = useState(
-    existing && 'area' in existing ? (existing.area ?? '') : '',
-  )
-  const [note, setNote] = useState(
-    existing && 'note' in existing ? (existing.note ?? '') : '',
-  )
-  const [memberIds, setMemberIds] = useState<string[]>(existing?.memberIds ?? [])
-  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!existing || loadedId.current === existing.id) return
+    loadedId.current = existing.id
+    setName(existing.name)
+    setCity('city' in existing ? (existing.city ?? '') : '')
+    setMemberIds(existing.memberIds)
+  }, [existing])
 
-  const title = `${existing ? 'Edit' : 'New'} ${kind}`
-
-  const save = async () => {
-    if (!name.trim()) return
-    setBusy(true)
-    try {
-      if (kind === 'household') {
-        const payload = {
-          name: name.trim(),
-          city: city.trim() || undefined,
-          area: area.trim() || undefined,
-          memberIds,
-        }
+  const save = () =>
+    void run(async () => {
+      if (!name.trim()) throw new Error('Give it a name.')
+      const shared = { name: name.trim(), memberIds }
+      if (isHome) {
+        const payload = { ...shared, city: city.trim() || undefined }
         if (existing) await repo.groups.updateHousehold(existing.id, payload)
         else await repo.groups.createHousehold(payload)
-      } else {
-        const payload = {
-          name: name.trim(),
-          note: note.trim() || undefined,
-          memberIds,
-        }
-        if (existing) await repo.groups.updateCircle(existing.id, payload)
-        else await repo.groups.createCircle(payload)
-      }
-      navigate(existing ? `/${kind}/${existing.id}` : '/groups')
-    } finally {
-      setBusy(false)
-    }
+      } else if (existing) await repo.groups.updateCircle(existing.id, shared)
+      else await repo.groups.createCircle(shared)
+      navigate('/everyone', { replace: true })
+    })
+
+  const remove = () => {
+    if (!existing || !confirm(`Delete “${existing.name}”? The people stay.`)) return
+    void run(async () => {
+      if (isHome) await repo.groups.deleteHousehold(existing.id)
+      else await repo.groups.deleteCircle(existing.id)
+      navigate('/everyone', { replace: true })
+    })
   }
 
   return (
-    <div className="mx-auto min-h-full w-full max-w-md px-4 pb-10">
-      <TopBar
-        back
-        title={title}
-        right={
-          <Button onClick={save} disabled={busy || !name.trim()} className="!px-4 !py-1.5">
-            Save
-          </Button>
-        }
-      />
-
-      <div className="space-y-4">
-        <Field label="Name">
-          <TextInput
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={kind === 'household' ? "Chacha's house" : 'College friends'}
-            autoFocus
-          />
+    <FormPage
+      title={existing ? existing.name : isHome ? 'A home' : 'A circle of friends'}
+      onSave={save}
+      busy={busy}
+      loading={Boolean(id && loading)}
+      notFound={Boolean(id && !loading && !existing)}
+      error={error}
+      foot={existing && <Quiet onClick={remove}>{isHome ? 'Delete this home' : 'Delete this circle'}</Quiet>}
+    >
+      <Field label="Name">
+        <TextInput
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={isHome ? 'Khala’s house' : 'College friends'}
+        />
+      </Field>
+      {isHome && (
+        <Field label="City">
+          <TextInput value={city} onChange={(e) => setCity(e.target.value)} />
         </Field>
-
-        {kind === 'household' ? (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="City">
-              <TextInput value={city} onChange={(e) => setCity(e.target.value)} />
-            </Field>
-            <Field label="Area">
-              <TextInput value={area} onChange={(e) => setArea(e.target.value)} />
-            </Field>
-          </div>
-        ) : (
-          <Field label="Note">
-            <TextArea value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        )}
-
-        <Field label={`Members (${memberIds.length})`}>
-          <PersonMultiSelect selectedIds={memberIds} onChange={setMemberIds} />
-        </Field>
-      </div>
-    </div>
+      )}
+      <fieldset>
+        <legend className="text-[15px] text-soft">{isHome ? 'Who lives there?' : 'Who’s in it?'}</legend>
+        <PersonMultiSelect selectedIds={memberIds} onChange={setMemberIds} includeMe={isHome} />
+      </fieldset>
+    </FormPage>
   )
 }

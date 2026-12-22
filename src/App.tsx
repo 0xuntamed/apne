@@ -1,58 +1,61 @@
+import { Suspense, lazy, type ComponentType } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Layout } from './app/Layout'
-import { ModalLayout } from './app/ModalLayout'
-import { HomeScreen } from './screens/HomeScreen'
-import { PeopleScreen } from './screens/PeopleScreen'
-import { GroupsScreen } from './screens/GroupsScreen'
-import { PersonScreen } from './screens/PersonScreen'
-import { PersonEditScreen } from './screens/PersonEditScreen'
-import { HouseholdScreen } from './screens/HouseholdScreen'
-import { CircleScreen } from './screens/CircleScreen'
-import { CaptureScreen } from './screens/CaptureScreen'
-import { RelationshipEditScreen } from './screens/RelationshipEditScreen'
-import { GroupEditScreen } from './screens/GroupEditScreen'
-import { VisitsScreen } from './screens/VisitsScreen'
-import { VisitPrepScreen } from './screens/VisitPrepScreen'
-import { VisitEditScreen } from './screens/VisitEditScreen'
-import { PracticeScreen } from './screens/PracticeScreen'
-import { TreeScreen } from './screens/TreeScreen'
-import { GraphScreen } from './screens/GraphScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
+import { Page } from './components/Page'
+import { NowScreen } from './screens/NowScreen'
+
+function lazyScreen<K extends string, P = Record<string, never>>(
+  load: () => Promise<Record<K, ComponentType<P>>>,
+  name: K,
+) {
+  return lazy(() => load().then((m) => ({ default: m[name] })))
+}
+
+const EveryoneScreen = lazyScreen(() => import('./screens/EveryoneScreen'), 'EveryoneScreen')
+const PersonScreen = lazyScreen(() => import('./screens/PersonScreen'), 'PersonScreen')
+const PersonEditScreen = lazyScreen(() => import('./screens/PersonEditScreen'), 'PersonEditScreen')
+const RelationshipEditScreen = lazyScreen(
+  () => import('./screens/RelationshipEditScreen'),
+  'RelationshipEditScreen',
+)
+const GroupEditScreen = lazyScreen(() => import('./screens/GroupEditScreen'), 'GroupEditScreen')
+const NewsScreen = lazyScreen(() => import('./screens/NewsScreen'), 'NewsScreen')
+const VisitsScreen = lazyScreen(() => import('./screens/VisitsScreen'), 'VisitsScreen')
+const VisitScreen = lazyScreen(() => import('./screens/VisitScreen'), 'VisitScreen')
+const VisitEditScreen = lazyScreen(() => import('./screens/VisitEditScreen'), 'VisitEditScreen')
+const TreeScreen = lazyScreen(() => import('./screens/TreeScreen'), 'TreeScreen')
+const SettingsScreen = lazyScreen(() => import('./screens/SettingsScreen'), 'SettingsScreen')
 
 export function App() {
   return (
-    <Routes>
-      {/* Tabbed screens (bottom nav visible). */}
-      <Route element={<Layout />}>
-        <Route index element={<HomeScreen />} />
-        <Route path="people" element={<PeopleScreen />} />
-        <Route path="groups" element={<GroupsScreen />} />
-        <Route path="p/:id" element={<PersonScreen />} />
-        <Route path="household/:id" element={<HouseholdScreen />} />
-        <Route path="circle/:id" element={<CircleScreen />} />
-        <Route path="visits" element={<VisitsScreen />} />
-        <Route path="visit/:id" element={<VisitPrepScreen />} />
-      </Route>
+    <Suspense fallback={<Page />}>
+      <Routes>
+        <Route index element={<NowScreen />} />
 
-      {/* Full-screen flows (no bottom nav). */}
-      <Route element={<ModalLayout />}>
+        <Route path="everyone" element={<EveryoneScreen />} />
         <Route path="add" element={<PersonEditScreen />} />
+        <Route path="p/:id" element={<PersonScreen />} />
         <Route path="p/:id/edit" element={<PersonEditScreen />} />
         <Route path="p/:id/relationships" element={<RelationshipEditScreen />} />
-        <Route path="capture" element={<CaptureScreen />} />
-        <Route path="practice" element={<PracticeScreen />} />
         <Route path="tree/:id" element={<TreeScreen />} />
-        <Route path="graph" element={<GraphScreen />} />
-        <Route path="settings" element={<SettingsScreen />} />
-        <Route path="visit/new" element={<VisitEditScreen />} />
-        <Route path="visit/:id/edit" element={<VisitEditScreen />} />
-        <Route path="household/new" element={<GroupEditScreen kind="household" />} />
-        <Route path="household/:id/edit" element={<GroupEditScreen kind="household" />} />
-        <Route path="circle/new" element={<GroupEditScreen kind="circle" />} />
-        <Route path="circle/:id/edit" element={<GroupEditScreen kind="circle" />} />
-      </Route>
+        <Route path="household/new" element={<GroupEditScreen key="h" kind="household" />} />
+        <Route path="household/:id/edit" element={<GroupEditScreen key="h" kind="household" />} />
+        <Route path="circle/new" element={<GroupEditScreen key="c" kind="circle" />} />
+        <Route path="circle/:id/edit" element={<GroupEditScreen key="c" kind="circle" />} />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="news" element={<NewsScreen />} />
+        <Route path="visits" element={<VisitsScreen />} />
+        <Route path="visit/new" element={<VisitEditScreen />} />
+        <Route path="visit/:id" element={<VisitScreen />} />
+        <Route path="visit/:id/home" element={<VisitScreen step="home" />} />
+        <Route path="visit/:id/edit" element={<VisitEditScreen />} />
+        <Route path="settings" element={<SettingsScreen />} />
+
+        {/* Addresses from the earlier version, for bookmarks. */}
+        <Route path="people" element={<Navigate to="/everyone" replace />} />
+        <Route path="groups" element={<Navigate to="/everyone" replace />} />
+        <Route path="capture" element={<Navigate to="/news" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   )
 }

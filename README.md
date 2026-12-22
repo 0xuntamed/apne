@@ -9,32 +9,34 @@ they're related to you, and a little about their life.
 Remembering someone's name and calling them by it is a small act of love. This
 app is built around that, not around managing contacts. It is **not** a CRM.
 
-## What it does
+## How it works
 
-- **People** — names, nicknames, how to pronounce them (text + optional voice
-  clip), what *you* call them (Bhai, Khala, Chacha…), photos, flexible birthdays
-  (exact date, year, or "about 2, as of…"), city, work/school, notes, a memory
-  hook, and when you last met.
-- **Relationships** — store only the basic edges (parent, partner, sibling,
-  friend); everything else is derived. A deterministic, pure-TypeScript engine
-  finds the shortest path from "you" to anyone and turns it into a human label —
-  *"your cousin's daughter"*, *"your mother's sister's son"*, *"your
-  brother-in-law"* — tracking maternal vs paternal, half/step relations and
-  in-laws, with a manual override when you want one.
-- **Visit prep** — plan a visit (date, place, households, people) and get a prep
-  sheet grouped by household, highlighting people you've **never met** and
-  showing each person's age now ("was 2 when you last met, now 4") and what's
-  changed since.
-- **Practice** — a 2-minute spaced-repetition quiz (SM-2) with face→name,
-  name→relation, "who is X's partner?" and "name X's children" cards. Before a
-  visit, it prioritizes the people you'll meet.
-- **Quick capture & timeline** — jot a life update ("Sana had a baby boy,
-  Rayan") and it creates the person and the parent links; every person has a
-  timeline.
-- **Family tree & graph** — a generational tree (partners side by side)
-  centered on anyone, and a force-directed graph of the whole web.
-- **Search** — fuzzy, across names, nicknames, relation labels, cities and
-  households.
+Apne is quiet most of the year and follows the rhythm of a visit. The opening
+page is whatever suits today (`src/domain/moment.ts`):
+
+- **An ordinary day** — one person, described in a sentence, with their name on a
+  covered line. Try it, tap, done. No scores and no backlog; a name you missed
+  comes back sooner (SM-2, out of sight). It can be turned off.
+- **The night before** — everyone you'll meet, home by home, names covered, each
+  with the one thing that helps: *"Their daughter. She was 3, now 5."*
+- **In the room** — names only, dim, for a glance under the table. Nothing on it
+  says you haven't met someone.
+- **The way home** — tap who you saw, which updates when you last met them, and
+  say anything new.
+
+Around those:
+
+- **News in a sentence** — *"Sana had a girl, Inaya"*, *"Omar married Hira"*,
+  *"Yusuf moved to Berlin"*. Simple rules on the device read it, Apne says back
+  what it understood, and nothing is saved until you agree. Every kept line can
+  be undone. Anything it can't read is kept as a note.
+- **People as prose** — each person is a few sentences, and every name in them
+  leads on through the family. Photos, how to say the name (written or
+  recorded), and a trick to remember it are there when you add them.
+- **Relationships** — only the basic links are stored (parent, partner, sibling,
+  friend); everything else is worked out, with your own words winning when you
+  set them.
+- **Family tree** — centred on anyone.
 
 ## Privacy
 
@@ -46,8 +48,8 @@ PBKDF2), and turn on an optional PIN app lock.
 
 ## Tech stack
 
-React + TypeScript + Vite · Tailwind CSS v4 · Framer Motion · Dexie (IndexedDB)
-with Zod validation · Fuse.js · React Flow + d3-force · installable PWA via
+React + TypeScript + Vite · Tailwind CSS v4 · Dexie (IndexedDB) with Zod
+validation · Fuse.js · Anek Latin, bundled · installable PWA via
 `vite-plugin-pwa` · Vitest + Playwright.
 
 ## Develop
@@ -57,10 +59,9 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-The app seeds a realistic three-generation demo family on first run, so there's
-something to explore immediately. Start adding your own people and
-relationships; if you ever clear the data, the home screen offers to load the
-demo family again.
+On first run, give your name to start empty, or look around with a made-up
+three-generation family that has a visit three days away. Settings → Start over
+goes back to that first page.
 
 ## Test
 

@@ -185,6 +185,75 @@ describe('cousins', () => {
     expect(rel('cousinMson').chain).toBe("Your mother's sister's son")
     expect(rel('cousinMson').term).toBe('cousin')
   })
+
+  it("uses father's/mother's for a parent's cousin when side is known", () => {
+    const g2 = buildRelGraph(
+      [
+        { id: 'me' },
+        { id: 'dad', gender: 'male' },
+        { id: 'mom', gender: 'female' },
+        { id: 'unknownP' },
+        { id: 'gpa', gender: 'male' },
+        { id: 'mgpa', gender: 'male' },
+        { id: 'ugpa' },
+        { id: 'ggpa', gender: 'male' },
+        { id: 'mggpa', gender: 'male' },
+        { id: 'uggpa', gender: 'male' },
+        { id: 'gauntP', gender: 'female' },
+        { id: 'gauntM', gender: 'female' },
+        { id: 'gauntU', gender: 'female' },
+        { id: 'dadCousin', gender: 'male' },
+        { id: 'momCousin', gender: 'female' },
+        { id: 'uCousin', gender: 'male' },
+        { id: 'gpaCousin', gender: 'male' },
+        { id: 'gggpa', gender: 'male' },
+        { id: 'ggaunt', gender: 'female' },
+      ],
+      [
+        { type: 'parent', fromId: 'dad', toId: 'me' },
+        { type: 'parent', fromId: 'gpa', toId: 'dad' },
+        { type: 'parent', fromId: 'ggpa', toId: 'gpa' },
+        { type: 'parent', fromId: 'ggpa', toId: 'gauntP' },
+        { type: 'parent', fromId: 'gauntP', toId: 'dadCousin' },
+        { type: 'parent', fromId: 'gggpa', toId: 'ggpa' },
+        { type: 'parent', fromId: 'gggpa', toId: 'ggaunt' },
+        { type: 'parent', fromId: 'ggaunt', toId: 'gpaCousin' },
+
+        { type: 'parent', fromId: 'mom', toId: 'me' },
+        { type: 'parent', fromId: 'mgpa', toId: 'mom' },
+        { type: 'parent', fromId: 'mggpa', toId: 'mgpa' },
+        { type: 'parent', fromId: 'mggpa', toId: 'gauntM' },
+        { type: 'parent', fromId: 'gauntM', toId: 'momCousin' },
+
+        { type: 'parent', fromId: 'unknownP', toId: 'me' },
+        { type: 'parent', fromId: 'ugpa', toId: 'unknownP' },
+        { type: 'parent', fromId: 'uggpa', toId: 'ugpa' },
+        { type: 'parent', fromId: 'uggpa', toId: 'gauntU' },
+        { type: 'parent', fromId: 'gauntU', toId: 'uCousin' },
+      ],
+    )
+    expect(describeRelation(g2, 'me', 'dadCousin')).toMatchObject({
+      label: "Your father's cousin",
+      side: 'paternal',
+      term: 'cousin',
+    })
+    expect(describeRelation(g2, 'me', 'momCousin')).toMatchObject({
+      label: "Your mother's cousin",
+      side: 'maternal',
+      term: 'cousin',
+    })
+    expect(describeRelation(g2, 'me', 'uCousin')).toMatchObject({
+      label: "Your parent's cousin",
+      side: 'unknown',
+      term: 'cousin',
+    })
+    // Removed === 2 (grandparent's cousin) keeps grandparent gender-neutral.
+    expect(describeRelation(g2, 'me', 'gpaCousin')).toMatchObject({
+      label: "Your grandparent's cousin",
+      side: 'paternal',
+      term: 'cousin',
+    })
+  })
 })
 
 describe('nieces and nephews', () => {
@@ -300,6 +369,34 @@ describe('missing links', () => {
     expect(describeRelation(g2, 'a', 'b')).toMatchObject({
       label: 'Your brother',
       term: 'sibling',
+      isBlood: true,
+    })
+  })
+
+  it("labels an explicit sibling's child and grandchild as niece/nephew", () => {
+    const g2 = buildRelGraph(
+      [
+        { id: 'a' },
+        { id: 'b', gender: 'male' },
+        { id: 'n', gender: 'female' },
+        { id: 'gn', gender: 'male' },
+      ],
+      [
+        { type: 'sibling', fromId: 'a', toId: 'b' },
+        { type: 'parent', fromId: 'b', toId: 'n' },
+        { type: 'parent', fromId: 'n', toId: 'gn' },
+      ],
+    )
+    expect(describeRelation(g2, 'a', 'n')).toMatchObject({
+      label: 'Your niece',
+      term: 'niece-nephew',
+      side: 'unknown',
+      isBlood: true,
+    })
+    expect(describeRelation(g2, 'a', 'gn')).toMatchObject({
+      label: 'Your grand-nephew',
+      term: 'grand-niece-nephew',
+      side: 'unknown',
       isBlood: true,
     })
   })

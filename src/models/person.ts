@@ -50,6 +50,8 @@ export const personSchema = z.object({
   lastMetAt: daySchema.optional(),
   /** Manual relation label that overrides the computed one. */
   relationOverride: z.string().optional(),
+  /** They have died. Apne keeps them, but never quizzes or lists them for a visit. */
+  passed: z.boolean().optional(),
   /** Exactly one person has this set to true: you. */
   isMe: z.boolean().default(false),
   createdAt: timestampSchema,

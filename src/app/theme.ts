@@ -21,6 +21,13 @@ export function applyTheme(theme: Theme): void {
   // Pin the token guards so a forced choice beats the media query.
   if (theme === 'system') root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', theme)
+  syncThemeColor()
+}
+
+/** Match the phone's status bar to the ground of the current screen. */
+export function syncThemeColor(): void {
+  const colour = getComputedStyle(document.documentElement).getPropertyValue('--g').trim()
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour)
 }
 
 export function setTheme(theme: Theme): void {

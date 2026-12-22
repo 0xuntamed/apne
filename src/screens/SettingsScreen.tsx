@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, Lock, LockOpen, Palette, ShieldCheck, Upload } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
-import { useData } from '@/app/DataProvider'
-import { getLock, removeLock, setLockPin } from '@/app/lock'
+import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useData } from '@/app/dataContext'
+import { forgetUnlock, getLock, removeLock, setLockPin } from '@/app/lock'
 import { getTheme, setTheme, type Theme } from '@/app/theme'
-import { TopBar } from '@/components/TopBar'
-import { Button, Field, TextInput } from '@/components/ui'
+import { useSubmit } from '@/app/useSubmit'
+import { Page } from '@/components/Page'
+import { Field, Problem, Quiet, QuietLink, Select, SubHeading, TextInput } from '@/components/ui'
+import { clearDatabase, getMeta, META, setMeta } from '@/db'
 import { exportBackup, importBackup } from '@/lib/backup'
-import { prettyDay } from '@/lib/date'
 import { today } from '@/models'
 
 function download(blob: Blob, name: string) {
@@ -20,215 +21,174 @@ function download(blob: Blob, name: string) {
 }
 
 export function SettingsScreen() {
-  const { people, households, circles } = useData()
+  const navigate = useNavigate()
+  const { me } = useData()
   const lock = useLiveQuery(() => getLock(), [])
+  const dailyOff = useLiveQuery(async () => Boolean(await getMeta<boolean>(META.dailyOff)), [])
 
   const [theme, setThemeState] = useState<Theme>(getTheme())
   const [exportPass, setExportPass] = useState('')
   const [importPass, setImportPass] = useState('')
   const [pin, setPin] = useState('')
-  const [status, setStatus] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string>()
+  const { busy, error, run } = useSubmit()
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const chooseTheme = (t: Theme) => {
-    setThemeState(t)
-    setTheme(t)
+  const act = (fn: () => Promise<string>) => {
+    setSaid(undefined)
+    void run(async () => setSaid(await fn()))
   }
 
-  const doExport = async () => {
-    setBusy(true)
-    setStatus(undefined)
-    try {
-      const blob = await exportBackup(exportPass || undefined)
-      download(blob, `apne-backup-${today()}.apne`)
-      setStatus('Backup saved to your downloads.')
-    } catch (e) {
-      setStatus(`Export failed: ${(e as Error).message}`)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const doImport = async (file: File) => {
-    if (
-      !confirm(
-        'Restoring replaces ALL current data on this device with the backup. Continue?',
-      )
-    )
-      return
-    setBusy(true)
-    setStatus(undefined)
-    try {
+  const restore = (file: File) => {
+    if (!confirm('Restoring replaces everything in Apne on this device. Continue?')) return
+    act(async () => {
       const res = await importBackup(file, importPass || undefined)
-      setStatus(`Restored ${res.people} people from the backup.`)
-    } catch (e) {
-      setStatus(`Restore failed: ${(e as Error).message}`)
-    } finally {
-      setBusy(false)
-      if (fileRef.current) fileRef.current.value = ''
-    }
+      return `Restored ${res.people} people.`
+    })
   }
 
-  const enableLock = async () => {
-    if (pin.length < 4) {
-      setStatus('Choose a PIN of at least 4 digits.')
-      return
-    }
-    await setLockPin(pin)
-    setPin('')
-    setStatus('App lock is on.')
-  }
-
-  const disableLock = async () => {
-    await removeLock()
-    setStatus('App lock removed.')
+  const startOver = () => {
+    if (!confirm('Erase everyone, every visit and every photo on this device? This can’t be undone. Save a backup first if you’re unsure.')) return
+    void run(async () => {
+      await clearDatabase()
+      navigate('/', { replace: true })
+    })
   }
 
   return (
-    <div className="mx-auto min-h-full w-full max-w-md px-4 pb-12">
-      <TopBar back="/" title="Settings" />
+    <Page back="/everyone" title="Settings" foot={<Quiet onClick={startOver}>Start over</Quiet>}>
+      <div role="status">{said && <p className="mt-4">{said}</p>}</div>
+      <Problem>{error}</Problem>
 
-      {status && (
-        <p className="mb-4 rounded-xl bg-accent/10 px-3 py-2 text-sm text-accent">
-          {status}
-        </p>
+      {me && (
+        <QuietLink to={`/p/${me.id}/edit`} className="mt-4">
+          About you
+        </QuietLink>
       )}
 
-      {/* Appearance */}
-      <Section icon={<Palette size={16} />} title="Appearance">
-        <div className="flex gap-1.5">
-          {(['light', 'dark', 'system'] as Theme[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => chooseTheme(t)}
-              className={`flex-1 rounded-full py-2 text-sm capitalize ${
-                theme === t ? 'bg-brand text-white' : 'bg-surface-muted text-muted'
-              }`}
+      <div className="mt-4 space-y-6">
+        <Field label="Colours">
+          <Select
+            value={theme}
+            onChange={(e) => {
+              const next = e.target.value as Theme
+              setThemeState(next)
+              setTheme(next)
+            }}
+          >
+            <option value="system">Same as this device</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </Select>
+        </Field>
+        {dailyOff !== undefined && (
+          <Field label="On ordinary days">
+            <Select
+              value={dailyOff ? 'off' : 'on'}
+              onChange={(e) => void run(() => setMeta(META.dailyOff, e.target.value === 'off'))}
             >
-              {t}
-            </button>
-          ))}
-        </div>
-      </Section>
+              <option value="on">One person to remember</option>
+              <option value="off">Nothing</option>
+            </Select>
+          </Field>
+        )}
+      </div>
 
-      {/* Backup */}
-      <Section icon={<Download size={16} />} title="Backup">
-        <p className="mb-3 text-sm text-muted">
-          Save everything — people, photos and all — as one file. Add a
-          passphrase to encrypt it.
-        </p>
-        <Field label="Passphrase (optional)">
+      <SubHeading>Backup</SubHeading>
+      <p>Everything lives only on this device, so keep a copy somewhere else.</p>
+      <form
+        className="mt-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          act(async () => {
+            download(await exportBackup(exportPass || undefined), `apne-backup-${today()}.apne`)
+            return 'Backup saved to your downloads.'
+          })
+        }}
+      >
+        <Field label="Passphrase, if you want it locked">
           <TextInput
             type="password"
+            autoComplete="new-password"
             value={exportPass}
             onChange={(e) => setExportPass(e.target.value)}
-            placeholder="Leave blank for no encryption"
           />
         </Field>
-        <Button className="mt-3 w-full" onClick={doExport} disabled={busy}>
-          <Download size={16} /> Export backup
-        </Button>
-      </Section>
+        <Quiet type="submit" disabled={busy} className="mt-1">
+          Save a backup
+        </Quiet>
+      </form>
 
-      {/* Restore */}
-      <Section icon={<Upload size={16} />} title="Restore">
-        <p className="mb-3 text-sm text-muted">
-          Replace everything on this device with a backup file.
-        </p>
-        <Field label="Passphrase (if encrypted)">
-          <TextInput
-            type="password"
-            value={importPass}
-            onChange={(e) => setImportPass(e.target.value)}
-          />
-        </Field>
-        <input
-          ref={fileRef}
-          type="file"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) void doImport(f)
-          }}
+      <SubHeading>Restore</SubHeading>
+      <Field label="Passphrase, if the backup has one">
+        <TextInput
+          type="password"
+          autoComplete="off"
+          value={importPass}
+          onChange={(e) => setImportPass(e.target.value)}
         />
-        <Button
-          variant="soft"
-          className="mt-3 w-full"
-          onClick={() => fileRef.current?.click()}
-          disabled={busy}
+      </Field>
+      <input
+        ref={fileRef}
+        type="file"
+        className="hidden"
+        aria-label="Backup file"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) restore(file)
+        }}
+      />
+      <Quiet disabled={busy} className="mt-1" onClick={() => fileRef.current?.click()}>
+        Choose a backup file
+      </Quiet>
+
+      <SubHeading>App lock</SubHeading>
+      {lock ? (
+        <div className="flex flex-wrap gap-x-7">
+          <Quiet onClick={forgetUnlock}>Lock now</Quiet>
+          <Quiet
+            onClick={() => {
+              if (confirm('Remove the PIN? Anyone holding this device can then open Apne.'))
+                act(async () => {
+                  await removeLock()
+                  return 'The PIN is off.'
+                })
+            }}
+          >
+            Remove the PIN
+          </Quiet>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            act(async () => {
+              if (pin.length < 4) throw new Error('Choose a PIN of at least 4 digits.')
+              await setLockPin(pin)
+              setPin('')
+              return 'The PIN is on.'
+            })
+          }}
         >
-          <Upload size={16} /> Choose a backup file
-        </Button>
-      </Section>
-
-      {/* App lock */}
-      <Section icon={<Lock size={16} />} title="App lock">
-        {lock ? (
-          <>
-            <p className="mb-3 text-sm text-muted">
-              A PIN is required to open Apne on this device.
-            </p>
-            <Button variant="danger" className="w-full" onClick={disableLock}>
-              <LockOpen size={16} /> Remove PIN
-            </Button>
-          </>
-        ) : (
-          <>
-            <Field label="Set a PIN">
-              <TextInput
-                type="password"
-                inputMode="numeric"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="At least 4 digits"
-              />
-            </Field>
-            <Button className="mt-3 w-full" onClick={enableLock}>
-              <Lock size={16} /> Turn on app lock
-            </Button>
-          </>
-        )}
-        <p className="mt-2 text-xs text-muted">
-          This is a screen lock, not encryption — it hides the app but doesn’t
-          encrypt the data on your device. Use an encrypted backup for that.
-        </p>
-      </Section>
-
-      {/* About */}
-      <Section icon={<ShieldCheck size={16} />} title="About">
-        <p className="text-sm text-muted">
-          Everything lives on this device. No servers, no accounts, no tracking.
-          {people.length > 0 && (
-            <>
-              {' '}
-              You’re remembering <b>{people.length}</b> people across{' '}
-              {households.length} households and {circles.length} circles.
-            </>
-          )}
-        </p>
-        <p className="mt-2 text-xs text-muted/70">Apne · {prettyDay(today())}</p>
-      </Section>
-    </div>
-  )
-}
-
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon: ReactNode
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <section className="mb-5 rounded-card border border-line bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <span className="text-brand">{icon}</span>
-        {title}
-      </h2>
-      {children}
-    </section>
+          <Field label="PIN, at least 4 digits">
+            <TextInput
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+            />
+          </Field>
+          <Quiet type="submit" disabled={busy} className="mt-1">
+            Turn on the PIN
+          </Quiet>
+        </form>
+      )}
+      <p className="mt-1 text-[15px] text-soft">
+        A PIN hides Apne from someone picking up your phone. It doesn’t encrypt what’s stored; a
+        backup with a passphrase does.
+      </p>
+    </Page>
   )
 }

@@ -1,5 +1,7 @@
 import { db, type ApneDB } from '../db'
-import { getMeId } from '../meta'
+import { getMeId, setMeId } from '../meta'
+import { addRelationship } from './relationships'
+import { stripIdFromVisits, stripMemberFromGroups } from './shared'
 import {
   newId,
   now,
@@ -42,8 +44,9 @@ export async function updatePerson(
 }
 
 /**
- * Delete a person and tidy up references: remove every edge touching them and
- * drop them from household / circle membership lists.
+ * Delete a person and tidy up references: remove every edge touching them,
+ * delete their media blobs and review cards, and drop them from household /
+ * circle / life event / visit membership lists.
  */
 export async function deletePerson(
   id: string,
@@ -57,9 +60,21 @@ export async function deletePerson(
       database.households,
       database.circles,
       database.lifeEvents,
+      database.visits,
+      database.reviewCards,
+      database.photos,
+      database.audio,
     ],
     async () => {
+      const person = await database.people.get(id)
       await database.people.delete(id)
+
+      if (person?.photoIds.length) {
+        await database.photos.bulkDelete(person.photoIds)
+      }
+      if (person?.audioId) {
+        await database.audio.delete(person.audioId)
+      }
 
       const edges = await database.relationships
         .where('fromId')
@@ -69,25 +84,8 @@ export async function deletePerson(
         .toArray()
       await database.relationships.bulkDelete(edges.map((e) => e.id))
 
-      const households = await database.households
-        .where('memberIds')
-        .equals(id)
-        .toArray()
-      for (const h of households) {
-        await database.households.update(h.id, {
-          memberIds: h.memberIds.filter((m) => m !== id),
-        })
-      }
-
-      const circles = await database.circles
-        .where('memberIds')
-        .equals(id)
-        .toArray()
-      for (const c of circles) {
-        await database.circles.update(c.id, {
-          memberIds: c.memberIds.filter((m) => m !== id),
-        })
-      }
+      await stripMemberFromGroups(database.households, id)
+      await stripMemberFromGroups(database.circles, id)
 
       const events = await database.lifeEvents
         .where('personIds')
@@ -98,8 +96,40 @@ export async function deletePerson(
         if (personIds.length === 0) await database.lifeEvents.delete(ev.id)
         else await database.lifeEvents.update(ev.id, { personIds })
       }
+
+      const cards = await database.reviewCards
+        .where('personId')
+        .equals(id)
+        .toArray()
+      if (cards.length) {
+        await database.reviewCards.bulkDelete(cards.map((c) => c.id))
+      }
+
+      await stripIdFromVisits(database, 'personIds', id)
     },
   )
+}
+
+/** Add someone together with their family links: all of it, or none of it. */
+export async function createLinkedPerson(
+  draft: PersonDraft,
+  links: ((newId: string) => Parameters<typeof addRelationship>[0])[],
+  database: ApneDB = db,
+): Promise<Person> {
+  return database.transaction('rw', [database.people, database.relationships], async () => {
+    const person = await createPerson(draft, database)
+    for (const link of links) await addRelationship(link(person.id), database)
+    return person
+  })
+}
+
+/** Set up an empty Apne with just you in it. Every relation is worked out from here. */
+export async function createMe(name: string, database: ApneDB = db): Promise<Person> {
+  return database.transaction('rw', [database.people, database.meta], async () => {
+    const me = await createPerson({ firstName: name.trim() || 'You', isMe: true }, database)
+    await setMeId(me.id, database)
+    return me
+  })
 }
 
 export function getPerson(

@@ -1,343 +1,378 @@
-import { Camera, Mic, Square, X } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { useData } from '@/app/DataProvider'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useData } from '@/app/dataContext'
+import { useBlobPreview } from '@/app/useObjectUrl'
 import { useRecorder } from '@/app/useRecorder'
-import { Avatar } from '@/components/Avatar'
-import { TopBar } from '@/components/TopBar'
-import { Button, Field, Select, TextArea, TextInput } from '@/components/ui'
+import { useSubmit } from '@/app/useSubmit'
+import { Face } from '@/components/Face'
+import { LINK_KINDS, linkDraft, type LinkKind } from '@/components/links'
+import { PersonSelect } from '@/components/PersonPicker'
+import { Field, FormPage, Problem, Quiet, QuietLink, Select, TextArea, TextInput } from '@/components/ui'
 import { repo } from '@/db'
-import type { Birth, Gender, PersonDraft } from '@/models'
+import { today, type Birth, type Gender, type PersonDraft } from '@/models'
 
-type BirthMode = 'unknown' | 'date' | 'year' | 'approx'
+type BirthMode = 'unknown' | Birth['kind']
+
+const TEXT_FIELDS = [
+  'firstName', 'lastName', 'nickname', 'addressAs', 'pronunciation', 'city', 'area',
+  'work', 'school', 'lastMetAt', 'memoryHook', 'relationOverride', 'notes',
+] as const
+type TextField = (typeof TEXT_FIELDS)[number]
+type Texts = Record<TextField, string>
+const BLANK = Object.fromEntries(TEXT_FIELDS.map((k) => [k, ''])) as Texts
 
 export function PersonEditScreen() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { peopleById } = useData()
+  const { peopleById, meId, graph, households, householdsOf, loading } = useData()
   const existing = id ? peopleById.get(id) : undefined
+  const isMe = Boolean(existing?.isMe)
 
-  const [firstName, setFirstName] = useState(existing?.firstName ?? '')
-  const [lastName, setLastName] = useState(existing?.lastName ?? '')
-  const [nickname, setNickname] = useState(existing?.nickname ?? '')
-  const [addressAs, setAddressAs] = useState(existing?.addressAs ?? '')
-  const [pronunciation, setPronunciation] = useState(existing?.pronunciation ?? '')
-  const [gender, setGender] = useState<Gender | ''>(existing?.gender ?? '')
-  const [city, setCity] = useState(existing?.city ?? '')
-  const [area, setArea] = useState(existing?.area ?? '')
-  const [work, setWork] = useState(existing?.work ?? '')
-  const [school, setSchool] = useState(existing?.school ?? '')
-  const [lastMetAt, setLastMetAt] = useState(existing?.lastMetAt ?? '')
-  const [memoryHook, setMemoryHook] = useState(existing?.memoryHook ?? '')
-  const [relationOverride, setRelationOverride] = useState(
-    existing?.relationOverride ?? '',
-  )
-  const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [text, setText] = useState<Texts>(BLANK)
+  const [gender, setGender] = useState<Gender | ''>('')
+  const [passed, setPassed] = useState(false)
+  const [birthMode, setBirthMode] = useState<BirthMode>('unknown')
+  const [birthValue, setBirthValue] = useState('')
+  const [homeId, setHomeId] = useState('')
 
-  const [birthMode, setBirthMode] = useState<BirthMode>(
-    existing?.birth?.kind ?? 'unknown',
-  )
-  const [birthDate, setBirthDate] = useState(
-    existing?.birth?.kind === 'date' ? existing.birth.date : '',
-  )
-  const [birthYear, setBirthYear] = useState(
-    existing?.birth?.kind === 'year' ? String(existing.birth.year) : '',
-  )
-  const [approxAge, setApproxAge] = useState(
-    existing?.birth?.kind === 'approx' ? String(existing.birth.approxAge) : '',
-  )
-  const [approxAsOf, setApproxAsOf] = useState(
-    existing?.birth?.kind === 'approx' ? existing.birth.asOf : '',
-  )
+  // How a new person is linked in: "They are the child of …".
+  const [kind, setKind] = useState<LinkKind | ''>('')
+  const [ofId, setOfId] = useState<string | undefined>(params.get('of') ?? undefined)
+  const [bothParents, setBothParents] = useState(true)
 
   const [photoFile, setPhotoFile] = useState<File | null>(null)
-  const photoPreview = usePreview(photoFile)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [dropPhoto, setDropPhoto] = useState(false)
+  const [dropAudio, setDropAudio] = useState(false)
+  const photoPreview = useBlobPreview(photoFile)
   const recorder = useRecorder()
 
-  const [busy, setBusy] = useState(false)
+  const { busy, error, clearError, run } = useSubmit()
+  const loadedId = useRef<string | null>(null)
+  /** Set once a new person is stored, so a retry after a failed photo can't add them twice. */
+  const createdId = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    if (loading || (id && !existing)) return
+    const key = existing?.id ?? 'new'
+    if (loadedId.current === key) return
+    loadedId.current = key
+    createdId.current = undefined
+    setText(
+      Object.fromEntries(TEXT_FIELDS.map((k) => [k, existing?.[k] ?? ''])) as Texts,
+    )
+    setGender(existing?.gender ?? '')
+    setPassed(Boolean(existing?.passed))
+    const b = existing?.birth
+    setBirthMode(b?.kind ?? 'unknown')
+    setBirthValue(
+      !b ? '' : b.kind === 'date' ? b.date : String(b.kind === 'year' ? b.year : b.approxAge),
+    )
+    setHomeId(existing ? (householdsOf(existing.id)[0]?.id ?? '') : '')
+    setPhotoFile(null)
+    setDropPhoto(false)
+    setDropAudio(false)
+    clearError()
+  }, [id, existing, loading, householdsOf, clearError])
+
+  const input = (k: TextField, more: Partial<Parameters<typeof TextInput>[0]> = {}) => (
+    <TextInput value={text[k]} onChange={(e) => setText({ ...text, [k]: e.target.value })} {...more} />
+  )
 
   const buildBirth = (): Birth | undefined => {
-    if (birthMode === 'date' && birthDate) return { kind: 'date', date: birthDate }
-    if (birthMode === 'year' && birthYear)
-      return { kind: 'year', year: Number(birthYear) }
-    if (birthMode === 'approx' && approxAge && approxAsOf)
-      return { kind: 'approx', approxAge: Number(approxAge), asOf: approxAsOf }
-    return undefined
+    if (birthMode === 'unknown' || !birthValue) return undefined
+    if (birthMode === 'date') return { kind: 'date', date: birthValue }
+    if (birthMode === 'year') return { kind: 'year', year: Number(birthValue) }
+    const old = existing?.birth
+    // An untouched age keeps the day it was true; a new one is true today.
+    return old?.kind === 'approx' && String(old.approxAge) === birthValue
+      ? old
+      : { kind: 'approx', approxAge: Number(birthValue), asOf: today() }
   }
 
-  const save = async () => {
-    if (!firstName.trim()) return
-    setBusy(true)
-    try {
+  const other = ofId ?? meId
+  const otherPartner =
+    kind === 'child' && other
+      ? graph?.partnerEntries(other).filter((e) => e.status !== 'separated')
+      : undefined
+  const secondParent = otherPartner?.length === 1 ? peopleById.get(otherPartner[0].id) : undefined
+
+  const save = () =>
+    void run(async () => {
+      if (!text.firstName.trim()) throw new Error('Add their first name.')
       const draft: PersonDraft = {
-        firstName: firstName.trim(),
-        lastName: lastName.trim() || undefined,
-        nickname: nickname.trim() || undefined,
-        addressAs: addressAs.trim() || undefined,
-        pronunciation: pronunciation.trim() || undefined,
+        ...(Object.fromEntries(
+          TEXT_FIELDS.map((k) => [k, text[k].trim() || undefined]),
+        ) as Partial<Texts>),
+        firstName: text.firstName.trim(),
         gender: gender || undefined,
         birth: buildBirth(),
-        city: city.trim() || undefined,
-        area: area.trim() || undefined,
-        work: work.trim() || undefined,
-        school: school.trim() || undefined,
-        lastMetAt: lastMetAt || undefined,
-        memoryHook: memoryHook.trim() || undefined,
-        relationOverride: relationOverride.trim() || undefined,
-        notes: notes.trim() || undefined,
+        passed: passed || undefined,
       }
 
-      const saved = existing
-        ? await repo.people.updatePerson(existing.id, draft)
-        : await repo.people.createPerson(draft)
+      const known = existing?.id ?? createdId.current
+      const links =
+        !known && kind && other
+          ? [
+              { kind, otherId: other },
+              ...(secondParent && bothParents ? [{ kind, otherId: secondParent.id }] : []),
+            ]
+          : []
+      const saved = known
+        ? await repo.people.updatePerson(known, draft)
+        : await repo.people.createLinkedPerson(
+            draft,
+            links.map((l) => (newId: string) => linkDraft(l.kind, newId, l.otherId)),
+          )
+      createdId.current = saved.id
+      await repo.groups.moveHome(saved.id, householdsOf(saved.id)[0]?.id, homeId || undefined)
 
       if (photoFile) {
-        for (const pid of saved.photoIds) await repo.media.removePhoto(saved.id, pid)
+        const old = [...saved.photoIds]
         await repo.media.attachPhoto(saved.id, photoFile)
-      }
+        for (const pid of old) await repo.media.removePhoto(saved.id, pid)
+      } else if (dropPhoto) await repo.media.clearPersonPhotos(saved.id)
+
       if (recorder.result) {
-        await repo.media.setPersonAudio(
-          saved.id,
-          recorder.result.blob,
-          recorder.result.mime,
-          recorder.result.durationMs,
-        )
-      }
+        const { blob, mime, durationMs } = recorder.result
+        await repo.media.setPersonAudio(saved.id, blob, mime, durationMs)
+      } else if (dropAudio && saved.audioId) await repo.media.removePersonAudio(saved.id)
 
       navigate(`/p/${saved.id}`, { replace: true })
-    } finally {
-      setBusy(false)
-    }
+    })
+
+  const remove = () => {
+    if (!existing) return
+    if (!confirm(`Delete ${existing.firstName}? Their photo, notes and family links go too. This can’t be undone.`)) return
+    void run(async () => {
+      await repo.people.deletePerson(existing.id)
+      navigate('/everyone', { replace: true })
+    })
   }
 
+  const hasPhoto = Boolean(existing?.photoIds.length) && !dropPhoto
+  const hasAudio = Boolean(existing?.audioId) && !dropAudio
+
   return (
-    <div className="mx-auto min-h-full w-full max-w-md px-4 pb-12">
-      <TopBar
-        back
-        title={existing ? 'Edit person' : 'Add person'}
-        right={
-          <Button
-            onClick={save}
-            disabled={busy || !firstName.trim()}
-            className="!px-4 !py-1.5"
-          >
-            Save
-          </Button>
-        }
-      />
+    <FormPage
+      title={existing ? (isMe ? 'About you' : existing.firstName) : 'Someone new'}
+      onSave={save}
+      busy={busy}
+      loading={loading}
+      notFound={Boolean(id && !loading && !existing)}
+      error={error}
+      foot={existing && !isMe && <Quiet onClick={remove}>Delete {existing.firstName}</Quiet>}
+    >
+      <Field label="First name">{input('firstName', { className: 'field text-[1.6rem] font-medium' })}</Field>
 
-      {/* Photo */}
-      <div className="mb-5 flex flex-col items-center">
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          className="relative"
-        >
-          {photoPreview ? (
-            <img
-              src={photoPreview}
-              alt=""
-              className="h-24 w-24 rounded-full object-cover"
-            />
-          ) : (
-            <Avatar person={existing ?? { firstName, lastName, photoIds: [] }} size="xl" />
+      {!existing && (
+        <fieldset>
+          <legend className="text-[15px] text-soft">Who are they?</legend>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span>The</span>
+            <Select
+              aria-label="Relation"
+              className="field !w-auto"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as LinkKind | '')}
+            >
+              <option value="">choose…</option>
+              {LINK_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </Select>
+            <span>of</span>
+            <PersonSelect value={other} onChange={setOfId} includeMe />
+          </div>
+          {secondParent && (
+            <label className="flex min-h-11 items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 accent-ink"
+                checked={bothParents}
+                onChange={(e) => setBothParents(e.target.checked)}
+              />
+              {secondParent.isMe ? 'Your child too' : `${secondParent.firstName}’s child too`}
+            </label>
           )}
-          <span className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white ring-2 ring-paper">
-            <Camera size={16} />
-          </span>
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-        />
-      </div>
+        </fieldset>
+      )}
 
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="First name">
-            <TextInput
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Last name">
-            <TextInput value={lastName} onChange={(e) => setLastName(e.target.value)} />
-          </Field>
-        </div>
+      {existing && (
+        <QuietLink to={`/p/${existing.id}/relationships`} className="!mt-3">
+          {isMe ? 'Your family links' : 'Family links'}
+        </QuietLink>
+      )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Nickname">
-            <TextInput value={nickname} onChange={(e) => setNickname(e.target.value)} />
-          </Field>
-          <Field label="What you call them" hint="Bhai, Khala, Chacha…">
-            <TextInput value={addressAs} onChange={(e) => setAddressAs(e.target.value)} />
-          </Field>
-        </div>
+      {!isMe && <Field label="What you call them">{input('addressAs', { placeholder: 'Khala, Bhai' })}</Field>}
 
-        <Field label="Pronunciation" hint="How the name sounds, e.g. ZAH-ra">
-          <TextInput
-            value={pronunciation}
-            onChange={(e) => setPronunciation(e.target.value)}
-          />
-        </Field>
+      <Field label="He, she or they" hint="Picks words like “aunt” or “her husband”.">
+        <Select value={gender} onChange={(e) => setGender(e.target.value as Gender | '')}>
+          <option value="">Not said</option>
+          <option value="female">She</option>
+          <option value="male">He</option>
+          <option value="other">They</option>
+        </Select>
+      </Field>
 
-        <RecorderRow recorder={recorder} hasExisting={Boolean(existing?.audioId)} />
-
-        <Field label="Gender" hint="Only used to pick relation words">
-          <Select value={gender} onChange={(e) => setGender(e.target.value as Gender | '')}>
-            <option value="">Unspecified</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-            <option value="other">Other</option>
+      <div className="grid grid-cols-2 gap-5">
+        <Field label="Age">
+          <Select
+            value={birthMode}
+            onChange={(e) => {
+              setBirthMode(e.target.value as BirthMode)
+              setBirthValue('')
+            }}
+          >
+            <option value="unknown">Don’t know</option>
+            <option value="date">Birthday</option>
+            <option value="year">Birth year</option>
+            <option value="approx">Rough age now</option>
           </Select>
         </Field>
-
-        {/* Birth */}
-        <Field label="Birthday / age">
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {(['unknown', 'date', 'year', 'approx'] as BirthMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setBirthMode(m)}
-                className={`rounded-full px-3 py-1 text-xs capitalize ${
-                  birthMode === m
-                    ? 'bg-brand text-white'
-                    : 'bg-surface-muted text-muted'
-                }`}
-              >
-                {m === 'approx' ? 'approx age' : m}
-              </button>
-            ))}
-          </div>
-          {birthMode === 'date' && (
+        {birthMode !== 'unknown' && (
+          <Field label={birthMode === 'date' ? 'Birthday' : birthMode === 'year' ? 'Year' : 'About'}>
             <TextInput
-              type="date"
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
+              type={birthMode === 'date' ? 'date' : 'number'}
+              inputMode={birthMode === 'date' ? undefined : 'numeric'}
+              min={birthMode === 'approx' ? 0 : undefined}
+              value={birthValue}
+              onChange={(e) => setBirthValue(e.target.value)}
             />
-          )}
-          {birthMode === 'year' && (
-            <TextInput
-              type="number"
-              inputMode="numeric"
-              placeholder="e.g. 1994"
-              value={birthYear}
-              onChange={(e) => setBirthYear(e.target.value)}
-            />
-          )}
-          {birthMode === 'approx' && (
-            <div className="grid grid-cols-2 gap-2">
-              <TextInput
-                type="number"
-                placeholder="Age"
-                value={approxAge}
-                onChange={(e) => setApproxAge(e.target.value)}
-              />
-              <TextInput
-                type="date"
-                value={approxAsOf}
-                onChange={(e) => setApproxAsOf(e.target.value)}
-              />
-            </div>
-          )}
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="City">
-            <TextInput value={city} onChange={(e) => setCity(e.target.value)} />
           </Field>
-          <Field label="Area">
-            <TextInput value={area} onChange={(e) => setArea(e.target.value)} />
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Work">
-            <TextInput value={work} onChange={(e) => setWork(e.target.value)} />
-          </Field>
-          <Field label="School">
-            <TextInput value={school} onChange={(e) => setSchool(e.target.value)} />
-          </Field>
-        </div>
-
-        <Field label="Last met" hint="The last time you saw them">
-          <TextInput
-            type="date"
-            value={lastMetAt}
-            onChange={(e) => setLastMetAt(e.target.value)}
-          />
-        </Field>
-
-        <Field label="Memory hook" hint="Zara, like the store">
-          <TextInput value={memoryHook} onChange={(e) => setMemoryHook(e.target.value)} />
-        </Field>
-
-        <Field label="Relation label override" hint="Leave blank to auto-compute">
-          <TextInput
-            value={relationOverride}
-            onChange={(e) => setRelationOverride(e.target.value)}
-          />
-        </Field>
-
-        <Field label="Notes">
-          <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </Field>
+        )}
       </div>
-    </div>
+
+      <div>
+        <span className="block text-[15px] text-soft">Photo</span>
+        {photoPreview ? (
+          <img src={photoPreview} alt="" className="my-2 size-40 rounded-full object-cover" />
+        ) : (
+          existing && hasPhoto && <Face person={existing} size="lg" className="my-2" />
+        )}
+        <div className="flex gap-6">
+          <label className="quiet cursor-pointer focus-within:outline-2">
+            {photoFile || hasPhoto ? 'Change photo' : 'Add a photo'}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) setPhotoFile(file)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          {(photoFile || hasPhoto) && (
+            <Quiet onClick={() => (photoFile ? setPhotoFile(null) : setDropPhoto(true))}>Remove</Quiet>
+          )}
+        </div>
+      </div>
+
+      {!isMe && <Field label="A trick to remember the name">{input('memoryHook', { placeholder: 'Zara, like the shop' })}</Field>}
+      <Field label="How to say it">{input('pronunciation', { placeholder: 'ZAH-ra' })}</Field>
+      <div className="!mt-2 flex flex-wrap items-center gap-x-6">
+        {recorder.recording ? (
+          <Quiet onClick={recorder.stop}>Stop recording</Quiet>
+        ) : (
+          <Quiet onClick={() => void recorder.start()}>
+            {recorder.result || hasAudio ? 'Record it again' : 'Record it'}
+          </Quiet>
+        )}
+        {(recorder.result || hasAudio) && !recorder.recording && (
+          <>
+            <span className="text-soft">{recorder.result ? 'Recorded' : 'Has a recording'}</span>
+            <Quiet onClick={() => (recorder.result ? recorder.reset() : setDropAudio(true))}>Remove</Quiet>
+          </>
+        )}
+        <Problem>{recorder.error}</Problem>
+      </div>
+
+      <details open={Boolean(existing)}>
+        <summary className="quiet !flex">More about them</summary>
+        <div className="mt-4 space-y-6">
+          <div className="grid grid-cols-2 gap-5">
+            <Field label="Last name">{input('lastName')}</Field>
+            <Field label="Nickname">{input('nickname')}</Field>
+          </div>
+          {households.length > 0 && (
+            <Field label="Lives at">
+              <Select value={homeId} onChange={(e) => setHomeId(e.target.value)}>
+                <option value="">No home here</option>
+                {households.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <div className="grid grid-cols-2 gap-5">
+            <Field label="City">{input('city')}</Field>
+            <Field label="Area">{input('area')}</Field>
+          </div>
+          <Field label="Work">{input('work')}</Field>
+          <Field label="School">{input('school')}</Field>
+          {!isMe && (
+            <>
+              <Field label="Last time you saw them">{input('lastMetAt', { type: 'date', max: today() })}</Field>
+              <Field label="Your own words for who they are" hint="Leave empty and Apne works it out.">
+                {input('relationOverride')}
+              </Field>
+            </>
+          )}
+          <Field label="Notes">
+            <TextArea value={text.notes} onChange={(e) => setText({ ...text, notes: e.target.value })} />
+          </Field>
+          {existing && !isMe && (
+            <label className="flex min-h-11 items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 accent-ink"
+                checked={passed}
+                onChange={(e) => setPassed(e.target.checked)}
+              />
+              Has passed away
+            </label>
+          )}
+          {existing && <NewsList personId={existing.id} />}
+        </div>
+      </details>
+    </FormPage>
   )
 }
 
-function RecorderRow({
-  recorder,
-  hasExisting,
-}: {
-  recorder: ReturnType<typeof useRecorder>
-  hasExisting: boolean
-}) {
+/** News kept earlier, so a wrong line can be taken out. */
+function NewsList({ personId }: { personId: string }) {
+  const events = useLiveQuery(() => repo.lifeEvents.timelineFor(personId), [personId])
+  const { busy, error, run } = useSubmit()
+  const list = (events ?? []).filter((e) => e.note)
+  if (!list.length) return null
   return (
-    <div className="flex items-center gap-2">
-      {recorder.recording ? (
-        <Button variant="danger" onClick={recorder.stop}>
-          <Square size={14} /> Stop
-        </Button>
-      ) : (
-        <Button variant="soft" onClick={recorder.start}>
-          <Mic size={14} />
-          {recorder.result ? 'Re-record' : 'Record name'}
-        </Button>
-      )}
-      {recorder.result && (
-        <>
-          <span className="text-xs text-accent">Recorded ✓</span>
-          <button onClick={recorder.reset} aria-label="Discard recording">
-            <X size={16} className="text-muted" />
-          </button>
-        </>
-      )}
-      {!recorder.result && hasExisting && (
-        <span className="text-xs text-muted">Existing clip kept</span>
-      )}
-      {recorder.error && <span className="text-xs text-red-500">{recorder.error}</span>}
+    <div>
+      <p className="text-[15px] text-soft">News</p>
+      <ul>
+        {list.map((e) => (
+          <li key={e.id} className="flex items-center justify-between gap-4 border-t border-line">
+            <span className="py-2">{e.note}</span>
+            <Quiet
+              disabled={busy}
+              aria-label={`Remove “${e.note}”`}
+              onClick={() => {
+                if (confirm(`Remove “${e.note}”? Family links stay as they are.`))
+                  void run(() => repo.lifeEvents.deleteLifeEvent(e.id))
+              }}
+            >
+              Remove
+            </Quiet>
+          </li>
+        ))}
+      </ul>
+      <Problem>{error}</Problem>
     </div>
   )
-}
-
-function usePreview(file: File | null): string | undefined {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    if (!file) {
-      setUrl(undefined)
-      return
-    }
-    const u = URL.createObjectURL(file)
-    setUrl(u)
-    return () => URL.revokeObjectURL(u)
-  }, [file])
-  return url
 }

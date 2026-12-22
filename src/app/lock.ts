@@ -38,6 +38,20 @@ export async function verifyPin(pin: string): Promise<boolean> {
   return hash === cfg.hash
 }
 
+const listeners = new Set<() => void>()
+
+/** Subscribe to unlock/lock state transitions in this tab. */
+export function subscribeUnlock(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function notify(): void {
+  for (const fn of listeners) fn()
+}
+
 export function isUnlocked(): boolean {
   try {
     return sessionStorage.getItem(UNLOCK_FLAG) === '1'
@@ -52,6 +66,7 @@ export function markUnlocked(): void {
   } catch {
     /* ignore */
   }
+  notify()
 }
 
 export function forgetUnlock(): void {
@@ -60,4 +75,5 @@ export function forgetUnlock(): void {
   } catch {
     /* ignore */
   }
+  notify()
 }

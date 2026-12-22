@@ -1,15 +1,51 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { clearDatabase, db } from '@/db'
+import { db, type MetaRow } from '@/db'
 import {
+  audioSchema,
+  circleSchema,
+  householdSchema,
+  lifeEventSchema,
   personSchema,
+  photoSchema,
   relationshipSchema,
+  reviewCardSchema,
+  visitSchema,
   type Audio,
+  type Circle,
+  type Household,
+  type LifeEvent,
+  type Person,
   type Photo,
+  type Relationship,
+  type ReviewCard,
+  type Visit,
 } from '@/models'
 import { asBufferSource, decryptBytes, encryptBytes, isEncrypted } from './crypto'
 import { z } from 'zod'
 
 export const BACKUP_VERSION = 1
+
+export const metaRowSchema = z.object({
+  key: z.string().min(1),
+  value: z.unknown(),
+})
+
+export const photoMetaSchema = photoSchema.omit({ blob: true })
+export const audioMetaSchema = audioSchema.omit({ blob: true })
+
+export interface ParsedBackup {
+  encrypted: boolean
+  people: Person[]
+  relationships: Relationship[]
+  households: Household[]
+  circles: Circle[]
+  lifeEvents: LifeEvent[]
+  visits: Visit[]
+  reviewCards: ReviewCard[]
+  meta: MetaRow[]
+  photos: Photo[]
+  audio: Audio[]
+}
 
 /**
  * A single portable backup: a zip of `data.json` (every table) plus the photo
@@ -72,17 +108,15 @@ export async function exportBackup(passphrase?: string): Promise<Blob> {
   return new Blob([asBufferSource(out)], { type: 'application/octet-stream' })
 }
 
-export interface ImportResult {
-  people: number
-  encrypted: boolean
-}
-
-/** Replace all data with the contents of a backup file. */
-export async function importBackup(
-  file: Blob,
+/**
+ * Decrypt (if needed), unzip, and Zod-validate every table and media blob entry
+ * before touching IndexedDB.
+ */
+export async function parseBackup(
+  inputBytes: Uint8Array,
   passphrase?: string,
-): Promise<ImportResult> {
-  let bytes: Uint8Array<ArrayBufferLike> = new Uint8Array(await file.arrayBuffer())
+): Promise<ParsedBackup> {
+  let bytes: Uint8Array<ArrayBufferLike> = inputBytes
   const encrypted = isEncrypted(bytes)
   if (encrypted) {
     if (!passphrase) throw new Error('This backup is encrypted — enter its passphrase')
@@ -98,42 +132,109 @@ export async function importBackup(
 
   const dataU8 = files['data.json']
   if (!dataU8) throw new Error('This backup is missing its data')
-  const parsed = JSON.parse(strFromU8(dataU8))
-  const t = parsed?.tables
-  if (!t || !Array.isArray(t.people)) {
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(strFromU8(dataU8))
+  } catch {
+    throw new Error('This backup contains invalid JSON')
+  }
+
+  const t = (parsed as { tables?: Record<string, unknown> } | null)?.tables
+  if (!t || typeof t !== 'object' || !Array.isArray(t.people)) {
     throw new Error('This does not look like an Apne backup')
   }
 
-  // Validate the two core tables; trust the rest (they were written by us).
   const people = z.array(personSchema).parse(t.people)
   const relationships = z.array(relationshipSchema).parse(t.relationships ?? [])
+  const households = z.array(householdSchema).parse(t.households ?? [])
+  const circles = z.array(circleSchema).parse(t.circles ?? [])
+  const lifeEvents = z.array(lifeEventSchema).parse(t.lifeEvents ?? [])
+  const visits = z.array(visitSchema).parse(t.visits ?? [])
+  const reviewCards = z.array(reviewCardSchema).parse(t.reviewCards ?? [])
+  const meta: MetaRow[] = z
+    .array(metaRowSchema)
+    .parse(t.meta ?? [])
+    .map((row) => ({ key: row.key, value: row.value }))
 
-  const photos: Photo[] = (t.photos ?? []).map((m: Omit<Photo, 'blob'>) => ({
-    ...m,
-    blob: new Blob([asBufferSource(files[`blob/photo/${m.id}`] ?? new Uint8Array())], {
-      type: 'image/webp',
-    }),
-  }))
-  const audio: Audio[] = (t.audio ?? []).map((m: Omit<Audio, 'blob'>) => ({
-    ...m,
-    blob: new Blob([asBufferSource(files[`blob/audio/${m.id}`] ?? new Uint8Array())], {
-      type: m.mime || 'audio/webm',
-    }),
-  }))
+  const photoMetas = z.array(photoMetaSchema).parse(t.photos ?? [])
+  const audioMetas = z.array(audioMetaSchema).parse(t.audio ?? [])
 
-  await clearDatabase()
+  const photos = restoreMediaBlobs<Omit<Photo, 'blob'>, Photo>(
+    files,
+    photoMetas,
+    'photo',
+    () => 'image/webp',
+  )
+  const audio = restoreMediaBlobs<Omit<Audio, 'blob'>, Audio>(
+    files,
+    audioMetas,
+    'audio',
+    (m) => m.mime || 'audio/webm',
+  )
+
+  return {
+    encrypted,
+    people,
+    relationships,
+    households,
+    circles,
+    lifeEvents,
+    visits,
+    reviewCards,
+    meta,
+    photos,
+    audio,
+  }
+}
+
+function restoreMediaBlobs<
+  M extends { id: string },
+  R extends M & { blob: Blob },
+>(
+  files: Record<string, Uint8Array>,
+  metas: M[],
+  kind: 'photo' | 'audio',
+  mimeOf: (meta: M) => string,
+): R[] {
+  return metas.map((m) => {
+    const entry = files[`blob/${kind}/${m.id}`]
+    if (!entry) {
+      throw new Error(`Backup is missing ${kind} blob for ${m.id}`)
+    }
+    return {
+      ...m,
+      blob: new Blob([asBufferSource(entry)], { type: mimeOf(m) }),
+    } as R
+  })
+}
+
+export interface ImportResult {
+  people: number
+  encrypted: boolean
+}
+
+/** Replace all data with the contents of a backup file. */
+export async function importBackup(
+  file: Blob,
+  passphrase?: string,
+): Promise<ImportResult> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const parsed = await parseBackup(bytes, passphrase)
+
   await db.transaction('rw', db.tables, async () => {
-    await db.people.bulkAdd(people)
-    await db.relationships.bulkAdd(relationships)
-    await db.households.bulkAdd(t.households ?? [])
-    await db.circles.bulkAdd(t.circles ?? [])
-    await db.lifeEvents.bulkAdd(t.lifeEvents ?? [])
-    await db.visits.bulkAdd(t.visits ?? [])
-    await db.reviewCards.bulkAdd(t.reviewCards ?? [])
-    await db.meta.bulkAdd(t.meta ?? [])
-    await db.photos.bulkAdd(photos)
-    await db.audio.bulkAdd(audio)
+    await Promise.all(db.tables.map((t) => t.clear()))
+    await db.people.bulkAdd(parsed.people)
+    await db.relationships.bulkAdd(parsed.relationships)
+    await db.households.bulkAdd(parsed.households)
+    await db.circles.bulkAdd(parsed.circles)
+    await db.lifeEvents.bulkAdd(parsed.lifeEvents)
+    await db.visits.bulkAdd(parsed.visits)
+    await db.reviewCards.bulkAdd(parsed.reviewCards)
+    await db.meta.bulkAdd(parsed.meta)
+    await db.photos.bulkAdd(parsed.photos)
+    await db.audio.bulkAdd(parsed.audio)
   })
 
-  return { people: people.length, encrypted }
+  return { people: parsed.people.length, encrypted: parsed.encrypted }
 }
